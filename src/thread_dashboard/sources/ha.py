@@ -105,6 +105,9 @@ class HaSource:
         # normalized device name -> device id, for homekit_controller devices
         # (linked to mesh nodes via the mDNS-discovered accessory name).
         self._homekit_by_name: dict[str, str] = {}
+        # (joined identifier string, device id) — matched against the mDNS TXT
+        # pairing id, which survives renames.
+        self._homekit_ids: list[tuple[str, str]] = []
 
     async def run(self) -> None:
         while True:
@@ -187,6 +190,7 @@ class HaSource:
         self._device_by_ext.clear()
         self._device_meta.clear()
         self._homekit_by_name.clear()
+        self._homekit_ids.clear()
         for dev in devices:
             domains = {i[0] for i in dev.get("identifiers", []) if i}
             meta = {
@@ -203,11 +207,14 @@ class HaSource:
                 ext = await self._matter_mac(dev["id"])
                 if ext:
                     self._device_by_ext[ext] = dev["id"]
-            if "homekit_controller" in domains and meta["name"]:
-                self._homekit_by_name[_norm(meta["name"])] = dev["id"]
+            if "homekit_controller" in domains:
+                if meta["name"]:
+                    self._homekit_by_name[_norm(meta["name"])] = dev["id"]
                 if dev.get("name") and dev.get("name_by_user"):
                     # The accessory's original name is what mDNS advertises.
                     self._homekit_by_name[_norm(dev["name"])] = dev["id"]
+                idstr = " ".join(str(i[1]) for i in dev.get("identifiers", []) if len(i) > 1).lower()
+                self._homekit_ids.append((idstr, dev["id"]))
 
         try:
             datasets = await self._cmd("thread/list_datasets")
@@ -229,10 +236,15 @@ class HaSource:
         for ext, node in self.store.nodes.items():
             if ext in self._device_by_ext:
                 continue
-            mdns_name = (node.get("mdns") or {}).get("name")
-            if not mdns_name:
-                continue
-            device_id = self._homekit_by_name.get(_norm(mdns_name))
+            mdns = node.get("mdns") or {}
+            device_id = None
+            pairing_id = mdns.get("pairingId")
+            if pairing_id:
+                device_id = next(
+                    (did for idstr, did in self._homekit_ids if pairing_id in idstr), None
+                )
+            if device_id is None and mdns.get("name"):
+                device_id = self._homekit_by_name.get(_norm(mdns["name"]))
             if device_id:
                 self._device_by_ext[ext] = device_id
 

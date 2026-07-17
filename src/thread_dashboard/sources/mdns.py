@@ -67,18 +67,20 @@ class MdnsSource:
         if not await info.async_request(aiozc.zeroconf, 5000):
             return
         instance = name.removesuffix("." + service_type)
+        pairing_id = (info.properties or {}).get(b"id")
         self.services[name] = {
             "name": instance,
+            "pairingId": pairing_id.decode().lower() if pairing_id else None,
             "addresses": [a.lower() for a in info.parsed_addresses(IPVersion.V6Only)],
         }
         self._apply()
 
     def _apply(self) -> None:
         """Attach discovered names to store nodes by IPv6 address match."""
-        by_addr: dict[str, str] = {}
+        by_addr: dict[str, dict[str, Any]] = {}
         for svc in self.services.values():
             for addr in svc["addresses"]:
-                by_addr[addr] = svc["name"]
+                by_addr[addr] = svc
 
         for ext, node in self.store.nodes.items():
             addrs = set()
@@ -87,6 +89,9 @@ class MdnsSource:
                 addrs.add(omr.lower())
             for a in (node.get("diag") or {}).get("ipv6Addresses") or []:
                 addrs.add(a.lower())
-            name = next((by_addr[a] for a in addrs if a in by_addr), None)
-            if name and (node.get("mdns") or {}).get("name") != name:
-                self.store.set_node_section(ext, "mdns", {"name": name})
+            svc = next((by_addr[a] for a in addrs if a in by_addr), None)
+            if svc is None:
+                continue
+            section = {"name": svc["name"], "pairingId": svc["pairingId"]}
+            if node.get("mdns") != section:
+                self.store.set_node_section(ext, "mdns", section)

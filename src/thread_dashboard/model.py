@@ -123,6 +123,7 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
         or mdns.get("name")
         or matter.get("productName")
         or thread.get("hostName")
+        or " ".join(v for v in (diag.get("vendorName"), diag.get("vendorModel")) if v)
         or None
     )
 
