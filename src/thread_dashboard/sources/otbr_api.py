@@ -74,6 +74,12 @@ class OtbrSource:
                         "rloc16": node.get("rloc16"),
                     },
                 )
+                if self.store.summary.get("channel") is None:
+                    dataset = await self._get_json("/node/dataset/active")
+                    self.store.set_summary(
+                        channel=dataset.get("channel"),
+                        panId=dataset.get("panId"),
+                    )
                 self.store.source_status("otbr", True)
             except Exception as e:
                 log.warning("/node poll failed: %s", e)

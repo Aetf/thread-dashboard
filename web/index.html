@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thread 网络监控</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="topbar">
+  <h1>Thread 网络</h1>
+  <div id="summary" class="chips"></div>
+  <div class="spacer"></div>
+  <div id="sources" class="chips"></div>
+  <button id="btn-refresh" title="立即触发一轮网络诊断">刷新诊断</button>
+  <button id="btn-table" title="表格视图">表格</button>
+</header>
+
+<main>
+  <div id="graph-wrap">
+    <svg id="graph"></svg>
+    <div id="legend">
+      <div class="lg-title">节点角色</div>
+      <div class="lg-row"><svg width="16" height="16"><path class="lgs" data-role="leader"/></svg>Leader</div>
+      <div class="lg-row"><svg width="16" height="16"><path class="lgs" data-role="router"/></svg>Router</div>
+      <div class="lg-row"><svg width="16" height="16"><path class="lgs" data-role="end-device"/></svg>End Device</div>
+      <div class="lg-row"><svg width="16" height="16"><path class="lgs" data-role="sleepy-end-device"/></svg>Sleepy ED</div>
+      <div class="lg-row"><span class="lg-badge">BR</span>Border Router</div>
+      <div class="lg-title">链路</div>
+      <div class="lg-row"><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" class="lg-link q3"/></svg>链路质量高</div>
+      <div class="lg-row"><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" class="lg-link weak"/></svg>弱链路</div>
+      <div class="lg-row"><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" class="lg-link child"/></svg>父子链路</div>
+      <div class="lg-row"><span class="lg-off"></span>离线 / 失联</div>
+    </div>
+  </div>
+  <aside id="sidebar" class="hidden">
+    <button id="sidebar-close">×</button>
+    <div id="sidebar-content"></div>
+  </aside>
+</main>
+
+<div id="table-view" class="hidden">
+  <table id="node-table">
+    <thead><tr>
+      <th>名称</th><th>角色</th><th>RLOC16</th><th>RSSI</th><th>误帧率</th>
+      <th>电池</th><th>在线</th><th>信息源</th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<div id="tooltip" class="hidden"></div>
+<div id="disconnected" class="hidden">与后端连接断开,重连中……</div>
+
+<script src="/static/d3.v7.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
