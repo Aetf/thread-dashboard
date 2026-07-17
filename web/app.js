@@ -30,6 +30,15 @@ const ROLE_LABEL = {
 
 let state = null;
 let selected = null;
+let wsFailures = 0;
+
+// ?scheme=dark|light forces a color scheme (default: follow the OS).
+{
+  const scheme = new URLSearchParams(location.search).get("scheme");
+  if (scheme === "dark" || scheme === "light") {
+    document.documentElement.style.colorScheme = scheme;
+  }
+}
 // Persistent simulation objects so positions survive updates.
 const nodeCache = new Map();
 
@@ -66,11 +75,15 @@ function connect() {
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.onmessage = (ev) => {
     state = JSON.parse(ev.data);
+    wsFailures = 0;
     document.getElementById("disconnected").classList.add("hidden");
     render();
   };
   ws.onclose = () => {
-    document.getElementById("disconnected").classList.remove("hidden");
+    wsFailures += 1;
+    if (wsFailures >= 2) {
+      document.getElementById("disconnected").classList.remove("hidden");
+    }
     setTimeout(connect, 3000);
   };
   ws.onerror = () => ws.close();
