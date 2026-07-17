@@ -1,0 +1,611 @@
+{
+	"data":	[{
+			"id":	"a668c3a3cd70fb34",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"a668c3a3cd70fb34",
+				"mlEidIid":	"0db9b63ea86a2056",
+				"omrIpv6Address":	"fd24:1296:b46f:1:46c1:9691:807a:7e6d",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"4a1dcc31c076aa86",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"4a1dcc31c076aa86",
+				"mlEidIid":	"df8ae09c09ffcfe8",
+				"omrIpv6Address":	"fd24:1296:b46f:1:466b:5204:9a34:b3d8",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"b245a8c2d259d998",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"b245a8c2d259d998",
+				"mlEidIid":	"d16dbc9317b93fd8",
+				"omrIpv6Address":	"fd24:1296:b46f:1:a83d:fe3a:156f:b0c2",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"aa378d9838635605",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"aa378d9838635605",
+				"mlEidIid":	"4f8b3e3a30f3f375",
+				"omrIpv6Address":	"fd24:1296:b46f:1:b9fc:1952:355e:6c3",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"522bfd37df5ecda6",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"522bfd37df5ecda6",
+				"mlEidIid":	"1c96327f97e8337e",
+				"omrIpv6Address":	"fd24:1296:b46f:1:3a99:947e:b38f:2da7",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"ba1bda5e3ff2a7c6",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"ba1bda5e3ff2a7c6",
+				"mlEidIid":	"c6083f55a349ab70",
+				"omrIpv6Address":	"fd24:1296:b46f:1:55ac:e404:1f76:fd63",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"7aff6bd5f9dac5d4",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"7aff6bd5f9dac5d4",
+				"mlEidIid":	"257547d59a42a5e7",
+				"omrIpv6Address":	"fd24:1296:b46f:1:abb5:f6c7:d13d:1616",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"26fee62c24860790",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"26fee62c24860790",
+				"mlEidIid":	"1de557effc7c0dc9",
+				"omrIpv6Address":	"fd24:1296:b46f:1:e1b0:c2f4:20ae:1d22",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"8261cbe1172a6a8e",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"8261cbe1172a6a8e",
+				"mlEidIid":	"7ea62115badfa57e",
+				"omrIpv6Address":	"fd24:1296:b46f:1:704c:5186:7b03:6cf3",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"5293959ff8e7dd8c",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"5293959ff8e7dd8c",
+				"mlEidIid":	"89c6be45a11117ca",
+				"omrIpv6Address":	"fd24:1296:b46f:1:ed54:5877:b819:53d9",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"66591138c5fa7ffc",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"66591138c5fa7ffc",
+				"mlEidIid":	"2a309ed11415d5ea",
+				"omrIpv6Address":	"fd24:1296:b46f:1:cc8e:2422:f248:2eca",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"3e3bdc0b7c0a2687",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"3e3bdc0b7c0a2687",
+				"mlEidIid":	"a3bd50500bb79ca5",
+				"omrIpv6Address":	"fd24:1296:b46f:1:4f3c:6fd4:4516:94f9",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"5ebf3ea3625e2d8c",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"5ebf3ea3625e2d8c",
+				"mlEidIid":	"bd3490b215591122",
+				"omrIpv6Address":	"fd24:1296:b46f:1:981b:631c:a41d:68f5",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	false,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"9a6c56cf4891baee",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"9a6c56cf4891baee",
+				"mlEidIid":	"95ed46b79e6d0edc",
+				"omrIpv6Address":	"fd24:1296:b46f:1:d617:2877:9c78:7a1e",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	false,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"66f71b7e9d227877",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"66f71b7e9d227877",
+				"mlEidIid":	"297d5162efc1bfe3",
+				"omrIpv6Address":	"fd24:1296:b46f:1:13ab:1c53:6f73:1b76",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"52a716c4a7aee12a",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"52a716c4a7aee12a",
+				"mlEidIid":	"a14d6daa2b7a72af",
+				"omrIpv6Address":	"fd24:1296:b46f:1:d145:84d5:2f0e:8d17",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"de1d027e1f73b643",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"de1d027e1f73b643",
+				"mlEidIid":	"b109b0ed6523f644",
+				"omrIpv6Address":	"fd24:1296:b46f:1:1d89:bb97:ee9b:fddf",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"fee42dc6ad6456d7",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"fee42dc6ad6456d7",
+				"mlEidIid":	"9d24b7b41cda7d8e",
+				"omrIpv6Address":	"fd24:1296:b46f:1:53f3:3a6b:b7a3:9b83",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"2e53c0244ab91df7",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"2e53c0244ab91df7",
+				"mlEidIid":	"a45a118c48436fdb",
+				"omrIpv6Address":	"fd24:1296:b46f:1:821b:9b41:e9e3:a3f2",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"d2c0585efe4e1c88",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"d2c0585efe4e1c88",
+				"mlEidIid":	"6be5e532f9268a13",
+				"omrIpv6Address":	"fd24:1296:b46f:1:e31e:7cb3:a390:65bc",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	false,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"c693fcfc1fb78a39",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"c693fcfc1fb78a39",
+				"mlEidIid":	"2dbd86a213e60f71",
+				"omrIpv6Address":	"fd24:1296:b46f:1:15b6:b48b:8ca5:610",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	false,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"dafa6bd4aba4093b",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"dafa6bd4aba4093b",
+				"mlEidIid":	"63890fafea5330ff",
+				"omrIpv6Address":	"fd24:1296:b46f:1:cfae:2482:dc1d:e615",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	false,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"72e63b75c579ca7e",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"72e63b75c579ca7e",
+				"mlEidIid":	"23c72d377d6ee801",
+				"omrIpv6Address":	"fd24:1296:b46f:1:774f:2561:7cc6:9993",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"3a96f2fa3327f046",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"3a96f2fa3327f046",
+				"mlEidIid":	"6e780c7425954a5f",
+				"omrIpv6Address":	"fd24:1296:b46f:1:fb1:c17a:e649:9e06",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"726233f8aeb3ef30",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"726233f8aeb3ef30",
+				"mlEidIid":	"b11a94ae35e3c4a0",
+				"omrIpv6Address":	"fd24:1296:b46f:1:162c:1a88:a223:3f4f",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	false,
+					"rxOnWhenIdle":	false,
+					"fullNetworkData":	false
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"e662dd260a5afa1b",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"e662dd260a5afa1b",
+				"mlEidIid":	"3a69dfa54970b52e",
+				"omrIpv6Address":	"fd24:1296:b46f:1:da2:7dfd:5b08:cd8b",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"5ef6fe59c54f4a2b",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"5ef6fe59c54f4a2b",
+				"mlEidIid":	"2e96d89501ac8729",
+				"omrIpv6Address":	"fd24:1296:b46f:1:99a3:7b1a:5520:7da4",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"4aa238de81c5d11a",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"4aa238de81c5d11a",
+				"mlEidIid":	"86dd0ce3f0019a12",
+				"omrIpv6Address":	"fd24:1296:b46f:1:c1f0:9360:af32:cf39",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"32e5957dcb4327d8",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"32e5957dcb4327d8",
+				"mlEidIid":	"a09a597b31b7c81a",
+				"omrIpv6Address":	"fd24:1296:b46f:1:fb6e:46d7:6dbc:c1d7",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"ca6cc124145498c2",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"ca6cc124145498c2",
+				"mlEidIid":	"65cba5ec5bae0d05",
+				"omrIpv6Address":	"fd24:1296:b46f:1:fe1a:6536:e5fe:1733",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"a6491714e517b10c",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"a6491714e517b10c",
+				"mlEidIid":	"7ad87b2231cab45b",
+				"omrIpv6Address":	"fd24:1296:b46f:1:8a32:f934:239b:da90",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"0ec41837388b133e",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"0ec41837388b133e",
+				"mlEidIid":	"e1e2467c8616e418",
+				"omrIpv6Address":	"fd24:1296:b46f:1:d106:7a07:7db5:979e",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"be33a435ac8178a0",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"be33a435ac8178a0",
+				"mlEidIid":	"56f0c77b598ae3ed",
+				"omrIpv6Address":	"fd24:1296:b46f:1:d642:67b2:11e5:8f5e",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"22992186605fe6fd",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"22992186605fe6fd",
+				"mlEidIid":	"60bec1b8a3030d3c",
+				"omrIpv6Address":	"fd24:1296:b46f:1:cae0:863b:5a75:ecb2",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"4286898218395456",
+			"type":	"threadDevice",
+			"attributes":	{
+				"extAddress":	"4286898218395456",
+				"mlEidIid":	"b4d4a36fce8b5d25",
+				"omrIpv6Address":	"fd24:1296:b46f:1:83ac:bc78:89c2:ef4a",
+				"hostName":	"",
+				"role":	"child",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"created":	"2026-07-17T09:29:47+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}, {
+			"id":	"f2530a32de90996d",
+			"type":	"threadBorderRouter",
+			"attributes":	{
+				"extAddress":	"f2530a32de90996d",
+				"mlEidIid":	"be498b2b0f80445a",
+				"omrIpv6Address":	"fd24:1296:b46f:1:92c4:49e1:fefd:fa42",
+				"hostName":	"",
+				"role":	"router",
+				"mode":	{
+					"deviceTypeFTD":	true,
+					"rxOnWhenIdle":	true,
+					"fullNetworkData":	true
+				},
+				"baId":	"4564d2e1dba41ae78ff1b95f731c4351",
+				"baState":	"active",
+				"state":	"router",
+				"routerCount":	19,
+				"rlocAddress":	"fda5:2af3:6884:7d07:0:ff:fe00:800",
+				"networkName":	"home-assistant",
+				"rloc16":	"0x0800",
+				"routerId":	2,
+				"leaderData":	{
+					"partitionId":	2122931173,
+					"weighting":	64,
+					"dataVersion":	254,
+					"stableDataVersion":	71,
+					"leaderRouterId":	10
+				},
+				"extPanId":	"91c996d5bbccc50e",
+				"created":	"2026-07-17T04:19:12+00:00",
+				"updated":	"2026-07-17T09:29:47+00:00"
+			}
+		}],
+	"meta":	{
+		"collection":	{
+			"offset":	0,
+			"limit":	200,
+			"total":	36
+		}
+	}
+}

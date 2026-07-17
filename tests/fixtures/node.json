@@ -1,0 +1,19 @@
+{
+	"baId":	"4564d2e1dba41ae78ff1b95f731c4351",
+	"baState":	"",
+	"state":	"router",
+	"routerCount":	19,
+	"rlocAddress":	"fda5:2af3:6884:7d07:0:ff:fe00:800",
+	"extAddress":	"f2530a32de90996d",
+	"networkName":	"home-assistant",
+	"rloc16":	"0x0800",
+	"routerId":	2,
+	"leaderData":	{
+		"partitionId":	2122931173,
+		"weighting":	64,
+		"dataVersion":	254,
+		"stableDataVersion":	71,
+		"leaderRouterId":	10
+	},
+	"extPanId":	"91c996d5bbccc50e"
+}
