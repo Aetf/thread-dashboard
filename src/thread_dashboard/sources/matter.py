@@ -1,0 +1,157 @@
+"""Matter Server WebSocket source (python-matter-server compatible JSON API,
+served by the matter.js addon).
+
+Attribute values arrive keyed "endpoint/cluster/attribute" with struct fields
+serialized under numeric-string keys and octet strings as base64.
+"""
+
+import asyncio
+import base64
+import contextlib
+import logging
+import re
+from typing import Any
+
+import aiohttp
+
+from ..config import Config
+from ..model import StateStore
+
+log = logging.getLogger(__name__)
+
+THREAD_IFACE_TYPE = 4  # GeneralDiagnostics InterfaceTypeEnum.kThread
+
+ROUTING_ROLES = {
+    0: "unspecified", 1: "unassigned", 2: "sleepy-end-device",
+    3: "end-device", 4: "reed", 5: "router", 6: "leader",
+}
+
+
+def b64_to_hex(value: str) -> str:
+    return base64.b64decode(value).hex()
+
+
+def u64_to_hex(value: int) -> str:
+    return f"{value:016x}"
+
+
+class MatterSource:
+    def __init__(self, cfg: Config, store: StateStore) -> None:
+        self.cfg = cfg
+        self.store = store
+        # node_id -> node dict (attributes mutated in place on updates)
+        self.nodes: dict[int, dict[str, Any]] = {}
+        # node_id -> ext addr, so updates can find the store record
+        self._ext_by_node: dict[int, str] = {}
+
+    async def run(self) -> None:
+        while True:
+            try:
+                await self._connect_and_listen()
+            except Exception as e:
+                log.warning("matter ws disconnected: %s", e)
+                self.store.source_status("matter", False, str(e))
+            await asyncio.sleep(10)
+
+    async def _connect_and_listen(self) -> None:
+        async with aiohttp.ClientSession() as session:
+            async with session.ws_connect(self.cfg.matter_ws, heartbeat=30) as ws:
+                info = await ws.receive_json()  # server info banner
+                log.info("matter server: %s", info.get("sdk_version"))
+                await ws.send_json({"message_id": "start", "command": "start_listening"})
+                async for msg in ws:
+                    if msg.type != aiohttp.WSMsgType.TEXT:
+                        break
+                    data = msg.json()
+                    if data.get("message_id") == "start" and "result" in data:
+                        self.nodes = {n["node_id"]: n for n in data["result"]}
+                        for node in self.nodes.values():
+                            self.ingest_node(node)
+                        self.store.source_status("matter", True)
+                    elif "event" in data:
+                        self._handle_event(data["event"], data.get("data"))
+
+    def _handle_event(self, event: str, data: Any) -> None:
+        if event in ("node_added", "node_updated") and isinstance(data, dict):
+            self.nodes[data["node_id"]] = data
+            self.ingest_node(data)
+        elif event == "attribute_updated" and isinstance(data, list) and len(data) == 3:
+            node_id, path, value = data
+            node = self.nodes.get(node_id)
+            if node is not None:
+                node["attributes"][path] = value
+                self.ingest_node(node)
+        elif event == "node_removed":
+            node_id = data if isinstance(data, int) else None
+            ext = self._ext_by_node.pop(node_id, None)
+            self.nodes.pop(node_id, None)
+            if ext:
+                self.store.set_node_section(ext, "matter", {})
+
+    # -- parsing ---------------------------------------------------------------
+
+    def ingest_node(self, node: dict[str, Any]) -> None:
+        attrs = node.get("attributes", {})
+        ext = self._thread_ext_addr(attrs)
+        if ext is None:
+            return  # not a Thread device (wifi/ethernet Matter node)
+
+        section: dict[str, Any] = {
+            "nodeId": node.get("node_id"),
+            "available": node.get("available"),
+            "vendorName": attrs.get("0/40/1"),
+            "productName": attrs.get("0/40/3"),
+            "nodeLabel": attrs.get("0/40/5") or None,
+            "serialNumber": attrs.get("0/40/15"),
+            "softwareVersion": attrs.get("0/40/10"),
+            "uptime": attrs.get("0/51/2"),
+            "rebootCount": attrs.get("0/51/1"),
+            "routingRole": attrs.get("0/53/1"),
+            "routingRoleName": ROUTING_ROLES.get(attrs.get("0/53/1")),
+            "channel": attrs.get("0/53/0"),
+            "networkName": attrs.get("0/53/2"),
+            "partitionId": attrs.get("0/53/9"),
+        }
+
+        battery = self._battery(attrs)
+        if battery is not None:
+            section["batteryPercent"] = battery
+
+        neighbors = []
+        for nb in attrs.get("0/53/7") or []:
+            try:
+                neighbors.append({
+                    "extAddress": u64_to_hex(nb["0"]),
+                    "rloc16": nb.get("2"),
+                    "lqi": nb.get("5"),
+                    "averageRssi": nb.get("6"),
+                    "lastRssi": nb.get("7"),
+                    "frameErrorRate": nb.get("8"),
+                    "messageErrorRate": nb.get("9"),
+                    "isChild": nb.get("13"),
+                })
+            except (KeyError, TypeError):
+                continue
+        section["neighbors"] = neighbors
+
+        prev_ext = self._ext_by_node.get(node["node_id"])
+        if prev_ext and prev_ext != ext:
+            self.store.set_node_section(prev_ext, "matter", {})
+        self._ext_by_node[node["node_id"]] = ext
+        self.store.set_node_section(ext, "matter", section)
+
+    def _thread_ext_addr(self, attrs: dict[str, Any]) -> str | None:
+        for iface in attrs.get("0/51/0") or []:
+            with contextlib.suppress(KeyError, TypeError, ValueError):
+                if iface.get("7") == THREAD_IFACE_TYPE and iface.get("4"):
+                    return b64_to_hex(iface["4"])
+        return None
+
+    @staticmethod
+    def _battery(attrs: dict[str, Any]) -> float | None:
+        # BatPercentRemaining lives on whichever endpoint has PowerSource;
+        # value is in half-percent units.
+        for key, value in attrs.items():
+            if re.match(r"^\d+/47/12$", key) and value is not None:
+                return value / 2
+        return None

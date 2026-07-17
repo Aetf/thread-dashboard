@@ -1,0 +1,67 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from thread_dashboard.config import Config
+from thread_dashboard.model import StateStore
+from thread_dashboard.sources.matter import MatterSource, b64_to_hex, u64_to_hex
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def source():
+    return MatterSource(Config(), StateStore())
+
+
+@pytest.fixture
+def nodes():
+    return json.loads((FIXTURES / "matter_nodes.json").read_text())["result"]
+
+
+def test_hex_helpers():
+    assert b64_to_hex("qjeNmDhjVgU=") == "aa378d9838635605"
+    assert u64_to_hex(17461311393844205933) == "f2530a32de90996d"
+
+
+def test_ingest_thread_nodes(source, nodes):
+    for n in nodes:
+        source.ingest_node(n)
+    # Only thread-capable nodes land in the store.
+    thread_count = sum(
+        1 for n in nodes if source._thread_ext_addr(n["attributes"]) is not None
+    )
+    assert len(source.store.nodes) == thread_count > 0
+
+    # Known device: node 3 is a Nanoleaf router.
+    node3 = next(n for n in nodes if n["node_id"] == 3)
+    ext = source._thread_ext_addr(node3["attributes"])
+    matter = source.store.nodes[ext]["matter"]
+    assert matter["vendorName"] == "Nanoleaf"
+    assert matter["routingRoleName"] == "router"
+    assert matter["networkName"] == "home-assistant"
+    assert matter["neighbors"], "neighbor table parsed"
+    assert all(len(nb["extAddress"]) == 16 for nb in matter["neighbors"])
+
+
+def test_battery_parsed(source, nodes):
+    for n in nodes:
+        source.ingest_node(n)
+    battery_values = [
+        n.get("matter", {}).get("batteryPercent")
+        for n in source.store.nodes.values()
+        if n.get("matter", {}).get("batteryPercent") is not None
+    ]
+    assert battery_values  # Eve Motion (95%) and SmartWings (100%)
+    assert all(0 <= v <= 100 for v in battery_values)
+
+
+def test_attribute_update_event(source, nodes):
+    node3 = next(n for n in nodes if n["node_id"] == 3)
+    source.nodes[3] = node3
+    source.ingest_node(node3)
+    ext = source._thread_ext_addr(node3["attributes"])
+
+    source._handle_event("attribute_updated", [3, "0/40/5", "Living Room Bulb"])
+    assert source.store.nodes[ext]["matter"]["nodeLabel"] == "Living Room Bulb"
