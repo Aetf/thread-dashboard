@@ -42,8 +42,11 @@ let wsFailures = 0;
 // Persistent simulation objects so positions survive updates.
 const nodeCache = new Map();
 
+let groupByArea = localStorage.getItem("groupByArea") !== "0";
+
 const svg = d3.select("#graph");
 const gRoot = svg.append("g");
+const gHulls = gRoot.append("g");
 const gLinks = gRoot.append("g");
 const gNodes = gRoot.append("g");
 const tooltip = document.getElementById("tooltip");
@@ -52,14 +55,35 @@ svg.call(
   d3.zoom().scaleExtent([0.25, 4]).on("zoom", (ev) => gRoot.attr("transform", ev.transform))
 );
 
+// Cluster centers per HA area (recomputed on each render).
+let areaCenters = new Map();
+
+function centerFor(d) {
+  return areaCenters.get(d.data.area || "__none__") || { x: 0, y: 0 };
+}
+
 const sim = d3
   .forceSimulation()
   .force("link", d3.forceLink().id((d) => d.id).distance((l) => (l.kind === "child" ? 46 : 110)).strength((l) => (l.kind === "child" ? 0.7 : 0.25)))
   .force("charge", d3.forceManyBody().strength(-320))
   .force("collide", d3.forceCollide().radius(24))
-  .force("x", d3.forceX().strength(0.03))
-  .force("y", d3.forceY().strength(0.03))
+  .force("x", d3.forceX((d) => centerFor(d).x).strength(() => (groupByArea ? 0.09 : 0.03)))
+  .force("y", d3.forceY((d) => centerFor(d).y).strength(() => (groupByArea ? 0.09 : 0.03)))
   .on("tick", ticked);
+
+function computeAreaCenters(nodes) {
+  areaCenters = new Map();
+  if (!groupByArea) return;
+  const areas = [...new Set(nodes.map((d) => d.data.area).filter(Boolean))].sort();
+  const r = document.getElementById("graph-wrap").getBoundingClientRect();
+  const R = Math.min(r.width, r.height) * 0.33;
+  areas.forEach((area, i) => {
+    const angle = (2 * Math.PI * i) / areas.length - Math.PI / 2;
+    areaCenters.set(area, { x: R * Math.cos(angle), y: R * Math.sin(angle) });
+  });
+  // Un-assigned nodes stay near the middle.
+  areaCenters.set("__none__", { x: 0, y: 0 });
+}
 
 function resize() {
   const r = document.getElementById("graph-wrap").getBoundingClientRect();
@@ -74,9 +98,11 @@ function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.onmessage = (ev) => {
-    state = JSON.parse(ev.data);
+    const data = JSON.parse(ev.data);
     wsFailures = 0;
     document.getElementById("disconnected").classList.add("hidden");
+    if (!data.nodes) return; // server keepalive
+    state = data;
     render();
   };
   ws.onclose = () => {
@@ -233,9 +259,48 @@ function renderGraph() {
     }
   });
 
+  computeAreaCenters(nodes);
   sim.nodes(nodes);
   sim.force("link").links(links);
   sim.alpha(0.25).restart();
+}
+
+function renderHulls() {
+  if (!groupByArea) {
+    gHulls.selectAll("*").remove();
+    return;
+  }
+  const byArea = d3.group(
+    sim.nodes().filter((d) => d.data.area && d.x != null),
+    (d) => d.data.area
+  );
+  const hulls = [];
+  for (const [area, members] of byArea) {
+    if (!members.length) continue;
+    // Pad each point in 8 directions so the hull surrounds the marks.
+    const pts = [];
+    const PAD = 26;
+    for (const m of members) {
+      for (let a = 0; a < 8; a++) {
+        pts.push([m.x + PAD * Math.cos((a * Math.PI) / 4), m.y + PAD * Math.sin((a * Math.PI) / 4)]);
+      }
+    }
+    const hull = d3.polygonHull(pts);
+    if (hull) hulls.push({ area, hull, top: d3.least(members, (m) => m.y) });
+  }
+
+  const sel = gHulls.selectAll("g.hull").data(hulls, (d) => d.area);
+  const enter = sel.enter().append("g").attr("class", "hull");
+  enter.append("path");
+  enter.append("text");
+  sel.exit().remove();
+  const all = enter.merge(sel);
+  all.select("path").attr("d", (d) => `M${d.hull.join("L")}Z`);
+  all
+    .select("text")
+    .attr("x", (d) => d3.polygonCentroid(d.hull)[0])
+    .attr("y", (d) => d3.min(d.hull, (p) => p[1]) - 6)
+    .text((d) => d.area);
 }
 
 function ticked() {
@@ -243,6 +308,7 @@ function ticked() {
     .attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
     .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
   gNodes.selectAll("g.node").attr("transform", (d) => `translate(${d.x},${d.y})`);
+  renderHulls();
 }
 
 function highlight() {
@@ -325,6 +391,7 @@ function renderSidebar(n) {
       ["Router ID", diag.routerId],
       ["模式", fmtMode(child.rxOnWhenIdle != null ? child : (thread.mode || {}))],
       ["版本", diag.version ?? child.version],
+      ["mDNS 名称", esc((n.mdns || {}).name)],
       ["OMR 地址", esc(thread.omrIpv6Address)],
       ["IPv6", (diag.ipv6Addresses || []).map(esc).join("<br>")],
     ])}`;
@@ -429,6 +496,20 @@ function renderTable() {
       highlight();
     })
   );
+
+  const others = (state.summary || {}).otherMatter || [];
+  const wrap = document.getElementById("other-matter");
+  if (!others.length) {
+    wrap.innerHTML = "";
+  } else {
+    wrap.innerHTML = `<h3>非 Thread 的 Matter 设备(${others.length},不在网状图中)</h3>
+      <table class="mini-table"><tr><th>设备</th><th>网络</th><th>Node ID</th><th>在线</th></tr>` +
+      others.map((o) =>
+        `<tr><td>${esc(o.nodeLabel || [o.vendorName, o.productName].filter(Boolean).join(" ") || "?")}</td>
+         <td>${esc(o.network)}</td><td>${o.nodeId}</td>
+         <td>${o.available ? "在线" : "离线"}</td></tr>`).join("") +
+      `</table>`;
+  }
 }
 
 /* ---------- controls ---------- */
@@ -439,6 +520,17 @@ document.getElementById("btn-refresh").addEventListener("click", async () => {
 document.getElementById("btn-table").addEventListener("click", () => {
   document.getElementById("table-view").classList.toggle("hidden");
 });
+const btnArea = document.getElementById("btn-area");
+function syncAreaBtn() {
+  btnArea.classList.toggle("active", groupByArea);
+}
+btnArea.addEventListener("click", () => {
+  groupByArea = !groupByArea;
+  localStorage.setItem("groupByArea", groupByArea ? "1" : "0");
+  syncAreaBtn();
+  if (state) renderGraph();
+});
+syncAreaBtn();
 document.getElementById("sidebar-close").addEventListener("click", () => {
   document.getElementById("sidebar").classList.add("hidden");
   selected = null;

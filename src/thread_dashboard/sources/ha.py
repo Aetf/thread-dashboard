@@ -19,6 +19,10 @@ from ..model import StateStore
 log = logging.getLogger(__name__)
 
 
+def _norm(name: str) -> str:
+    return "".join(c for c in name.lower() if c.isalnum())
+
+
 class HaAuth:
     def __init__(self, cfg: Config) -> None:
         self.cfg = cfg
@@ -98,6 +102,9 @@ class HaSource:
         # ext addr -> ha device id, built from matter/node_diagnostics
         self._device_by_ext: dict[str, str] = {}
         self._device_meta: dict[str, dict] = {}
+        # normalized device name -> device id, for homekit_controller devices
+        # (linked to mesh nodes via the mDNS-discovered accessory name).
+        self._homekit_by_name: dict[str, str] = {}
 
     async def run(self) -> None:
         while True:
@@ -179,6 +186,7 @@ class HaSource:
 
         self._device_by_ext.clear()
         self._device_meta.clear()
+        self._homekit_by_name.clear()
         for dev in devices:
             domains = {i[0] for i in dev.get("identifiers", []) if i}
             meta = {
@@ -195,6 +203,11 @@ class HaSource:
                 ext = await self._matter_mac(dev["id"])
                 if ext:
                     self._device_by_ext[ext] = dev["id"]
+            if "homekit_controller" in domains and meta["name"]:
+                self._homekit_by_name[_norm(meta["name"])] = dev["id"]
+                if dev.get("name") and dev.get("name_by_user"):
+                    # The accessory's original name is what mDNS advertises.
+                    self._homekit_by_name[_norm(dev["name"])] = dev["id"]
 
         try:
             datasets = await self._cmd("thread/list_datasets")
@@ -212,7 +225,19 @@ class HaSource:
             return mac.replace(":", "").lower()
         return None
 
+    def _link_homekit_nodes(self) -> None:
+        for ext, node in self.store.nodes.items():
+            if ext in self._device_by_ext:
+                continue
+            mdns_name = (node.get("mdns") or {}).get("name")
+            if not mdns_name:
+                continue
+            device_id = self._homekit_by_name.get(_norm(mdns_name))
+            if device_id:
+                self._device_by_ext[ext] = device_id
+
     async def _refresh_states(self) -> None:
+        self._link_homekit_nodes()
         states = await self._cmd("get_states")
         by_entity = {s["entity_id"]: s for s in states}
 

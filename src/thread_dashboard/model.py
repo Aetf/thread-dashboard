@@ -114,11 +114,13 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
     child = sections.get("child", {})
     matter = sections.get("matter", {})
     ha = sections.get("ha", {})
+    mdns = sections.get("mdns", {})
 
     role = _role(thread, diag, child, matter)
     name = (
         ha.get("name")
         or matter.get("nodeLabel")
+        or mdns.get("name")
         or matter.get("productName")
         or thread.get("hostName")
         or None
@@ -140,6 +142,7 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
     return {
         "extAddress": ext_addr,
         "name": name,
+        "area": ha.get("area"),
         "role": role,
         "borderRouter": bool(diag.get("isBorderRouter") or thread.get("isBorderRouter")),
         "rloc16": rloc16,
@@ -149,6 +152,7 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
         "child": child,
         "matter": matter,
         "ha": ha,
+        "mdns": mdns,
     }
 
 

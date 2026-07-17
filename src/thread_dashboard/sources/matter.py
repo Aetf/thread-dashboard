@@ -94,7 +94,10 @@ class MatterSource:
         attrs = node.get("attributes", {})
         ext = self._thread_ext_addr(attrs)
         if ext is None:
-            return  # not a Thread device (wifi/ethernet Matter node)
+            # Not a Thread device — list separately so wifi/ethernet Matter
+            # nodes are visible but clearly distinct from the mesh.
+            self._ingest_other(node, attrs)
+            return
 
         section: dict[str, Any] = {
             "nodeId": node.get("node_id"),
@@ -139,6 +142,26 @@ class MatterSource:
             self.store.set_node_section(prev_ext, "matter", {})
         self._ext_by_node[node["node_id"]] = ext
         self.store.set_node_section(ext, "matter", section)
+
+    IFACE_TYPES = {1: "wifi", 2: "ethernet", 3: "cellular", 4: "thread"}
+
+    def _ingest_other(self, node: dict[str, Any], attrs: dict[str, Any]) -> None:
+        iface_types = {
+            self.IFACE_TYPES.get(i.get("7"))
+            for i in attrs.get("0/51/0") or []
+            if isinstance(i, dict)
+        } - {None}
+        entry = {
+            "nodeId": node.get("node_id"),
+            "available": node.get("available"),
+            "vendorName": attrs.get("0/40/1"),
+            "productName": attrs.get("0/40/3"),
+            "nodeLabel": attrs.get("0/40/5") or None,
+            "network": "/".join(sorted(iface_types)) or "unknown",
+        }
+        others = {o["nodeId"]: o for o in self.store.summary.get("otherMatter", [])}
+        others[entry["nodeId"]] = entry
+        self.store.set_summary(otherMatter=sorted(others.values(), key=lambda o: o["nodeId"]))
 
     def _thread_ext_addr(self, attrs: dict[str, Any]) -> str | None:
         for iface in attrs.get("0/51/0") or []:

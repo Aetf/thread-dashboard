@@ -76,6 +76,31 @@ button {
   cursor: pointer;
 }
 button:hover { border-color: var(--text-secondary); }
+button.active { border-color: var(--role-leader); color: var(--role-leader); }
+
+/* ---- area hulls ---- */
+.hull path {
+  fill: var(--grid);
+  fill-opacity: 0.4;
+  stroke: var(--baseline);
+  stroke-opacity: 0.5;
+  stroke-width: 1px;
+  stroke-linejoin: round;
+}
+.hull text {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--text-muted);
+  text-anchor: middle;
+}
+
+#other-matter { margin-top: 22px; max-width: 640px; }
+#other-matter h3 {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+#other-matter .mini-table td, #other-matter .mini-table th { padding: 4px 12px 4px 0; }
 
 main { flex: 1; display: flex; min-height: 0; position: relative; }
 #graph-wrap { flex: 1; position: relative; min-width: 0; }

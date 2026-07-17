@@ -5,8 +5,9 @@ description = "Live Thread network monitoring dashboard aggregating OTBR, Matter
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
-    "uvicorn>=0.30",
+    "uvicorn[standard]>=0.30",
     "aiohttp>=3.10",
+    "zeroconf>=0.140",
 ]
 
 [dependency-groups]

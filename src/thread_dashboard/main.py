@@ -12,6 +12,7 @@ from .config import Config
 from .model import StateStore
 from .sources.ha import HaAuth, HaSource
 from .sources.matter import MatterSource
+from .sources.mdns import MdnsSource
 from .sources.otbr_api import OtbrSource
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -24,6 +25,7 @@ ha_auth = HaAuth(cfg)
 otbr = OtbrSource(cfg, store)
 matter = MatterSource(cfg, store)
 ha = HaSource(cfg, store, ha_auth)
+mdns = MdnsSource(cfg, store)
 
 # In-flight OAuth states to reject forged callbacks.
 _oauth_states: set[str] = set()
@@ -33,7 +35,7 @@ app = FastAPI(title="thread-dashboard")
 
 @app.on_event("startup")
 async def startup() -> None:
-    for coro in (store.run_notifier(), otbr.run(), matter.run(), ha.run()):
+    for coro in (store.run_notifier(), otbr.run(), matter.run(), ha.run(), mdns.run()):
         asyncio.create_task(coro)
 
 
@@ -62,8 +64,10 @@ async def auth_login():
 
 @app.get("/auth/callback")
 async def auth_callback(code: str = "", state: str = ""):
+    # A stale state (container restart, expired login page) just restarts the
+    # flow instead of dead-ending on an error page.
     if not code or state not in _oauth_states:
-        return HTMLResponse("Invalid OAuth callback", status_code=400)
+        return RedirectResponse("/auth/login")
     _oauth_states.discard(state)
     await ha_auth.exchange_code(code)
     return RedirectResponse("/")
@@ -81,7 +85,12 @@ async def ws_endpoint(ws: WebSocket) -> None:
     queue = store.subscribe()
     try:
         while True:
-            snap = await queue.get()
+            try:
+                snap = await asyncio.wait_for(queue.get(), timeout=25)
+            except TimeoutError:
+                # Keepalive so idle connections survive reverse-proxy timeouts.
+                await ws.send_json({"ping": store.version})
+                continue
             await ws.send_json(snap)
     except WebSocketDisconnect:
         pass
