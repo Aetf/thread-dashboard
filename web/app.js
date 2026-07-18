@@ -64,11 +64,11 @@ function centerFor(d) {
 
 const sim = d3
   .forceSimulation()
-  .force("link", d3.forceLink().id((d) => d.id).distance((l) => (l.kind === "child" ? 46 : 110)).strength((l) => (l.kind === "child" ? 0.7 : 0.25)))
+  .force("link", d3.forceLink().id((d) => d.id).distance((l) => (l.kind === "child" ? 46 : 110)).strength((l) => (l.kind === "child" ? 0.7 : groupByArea ? 0.06 : 0.25)))
   .force("charge", d3.forceManyBody().strength(-320))
   .force("collide", d3.forceCollide().radius(24))
-  .force("x", d3.forceX((d) => centerFor(d).x).strength(() => (groupByArea ? 0.09 : 0.03)))
-  .force("y", d3.forceY((d) => centerFor(d).y).strength(() => (groupByArea ? 0.09 : 0.03)))
+  .force("x", d3.forceX((d) => centerFor(d).x).strength(() => (groupByArea ? 0.14 : 0.03)))
+  .force("y", d3.forceY((d) => centerFor(d).y).strength(() => (groupByArea ? 0.14 : 0.03)))
   .on("tick", ticked);
 
 function computeAreaCenters(nodes) {
