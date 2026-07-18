@@ -192,7 +192,7 @@ class HaSource:
         self._homekit_by_name.clear()
         self._homekit_ids.clear()
         for dev in devices:
-            domains = {i[0] for i in dev.get("identifiers", []) if i}
+            domains = {str(i[0]) for i in dev.get("identifiers", []) if i}
             meta = {
                 "deviceId": dev["id"],
                 "name": dev.get("name_by_user") or dev.get("name"),
@@ -207,7 +207,10 @@ class HaSource:
                 ext = await self._matter_mac(dev["id"])
                 if ext:
                     self._device_by_ext[ext] = dev["id"]
-            if "homekit_controller" in domains:
+            # homekit_controller uses namespaced identifier domains like
+            # "homekit_controller:accessory-id" with values
+            # "<pairing-id>:aid:<n>" — the pairing id equals the mDNS TXT id.
+            if any(dom.startswith("homekit_controller") for dom in domains):
                 if meta["name"]:
                     self._homekit_by_name[_norm(meta["name"])] = dev["id"]
                 if dev.get("name") and dev.get("name_by_user"):
