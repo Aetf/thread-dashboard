@@ -64,7 +64,7 @@ function centerFor(d) {
 
 const sim = d3
   .forceSimulation()
-  .force("link", d3.forceLink().id((d) => d.id).distance((l) => (l.kind === "child" ? 46 : 110)).strength((l) => (l.kind === "child" ? 0.7 : groupByArea ? 0.06 : 0.25)))
+  .force("link", d3.forceLink().id((d) => d.id).distance((l) => (l.kind === "child" ? 46 : 110)).strength((l) => (l.kind === "child" ? 0.7 : groupByArea ? 0.02 : 0.25)))
   .force("charge", d3.forceManyBody().strength(-320))
   .force("collide", d3.forceCollide().radius(24))
   .force("x", d3.forceX((d) => centerFor(d).x).strength(() => (groupByArea ? 0.14 : 0.03)))
@@ -74,15 +74,36 @@ const sim = d3
 function computeAreaCenters(nodes) {
   areaCenters = new Map();
   if (!groupByArea) return;
-  const areas = [...new Set(nodes.map((d) => d.data.area).filter(Boolean))].sort();
-  const r = document.getElementById("graph-wrap").getBoundingClientRect();
-  const R = Math.min(r.width, r.height) * 0.33;
-  areas.forEach((area, i) => {
-    const angle = (2 * Math.PI * i) / areas.length - Math.PI / 2;
-    areaCenters.set(area, { x: R * Math.cos(angle), y: R * Math.sin(angle) });
-  });
-  // Un-assigned nodes stay near the middle.
-  areaCenters.set("__none__", { x: 0, y: 0 });
+  // One circle per area sized by member count, packed without overlap;
+  // nodes are then confined to their circle so hulls cannot intersect.
+  const counts = d3.rollup(nodes, (v) => v.length, (d) => d.data.area || "__none__");
+  const circles = [...counts.entries()]
+    .sort((a, b) => d3.ascending(a[0], b[0]))
+    .map(([area, count]) => ({ area, r: 46 + 30 * Math.sqrt(count) }));
+  d3.packSiblings(circles);
+  const rect = document.getElementById("graph-wrap").getBoundingClientRect();
+  const enclose = d3.packEnclose(circles);
+  const s = Math.min(1, (Math.min(rect.width, rect.height) * 0.47) / enclose.r);
+  for (const c of circles) {
+    areaCenters.set(c.area, { x: (c.x - enclose.x) * s, y: (c.y - enclose.y) * s, r: c.r * s });
+  }
+}
+
+function confineToArea() {
+  const MARGIN = 30;
+  for (const d of sim.nodes()) {
+    if (d.fx != null) continue; // don't fight an active drag
+    const c = areaCenters.get(d.data.area || "__none__");
+    if (!c) continue;
+    const dx = d.x - c.x, dy = d.y - c.y;
+    const dist = Math.hypot(dx, dy);
+    const maxR = Math.max(10, c.r - MARGIN);
+    if (dist > maxR) {
+      const k = maxR / dist;
+      d.x = c.x + dx * k;
+      d.y = c.y + dy * k;
+    }
+  }
 }
 
 function resize() {
@@ -304,6 +325,7 @@ function renderHulls() {
 }
 
 function ticked() {
+  if (groupByArea) confineToArea();
   gLinks.selectAll("line.link")
     .attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
     .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
