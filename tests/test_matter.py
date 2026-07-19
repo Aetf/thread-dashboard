@@ -57,6 +57,23 @@ def test_battery_parsed(source, nodes):
     assert all(0 <= v <= 100 for v in battery_values)
 
 
+def test_bindings_parsed(source, nodes):
+    # Node 35 (Inovelli VTM31-SN) binds endpoint 2 to node 54 ep 1, OnOff+Level.
+    node35 = next(n for n in nodes if n["node_id"] == 35)
+    source.ingest_node(node35)
+    ext = source._thread_ext_addr(node35["attributes"])
+    binds = source.store.nodes[ext]["matter"]["bindings"]
+    assert {"endpoint": 2, "targetNodeId": 54, "group": None,
+            "targetEndpoint": 1, "cluster": 6} in binds
+    assert {b["cluster"] for b in binds} == {6, 8}
+
+    # Nodes without a binding table get no bindings key at all.
+    node3 = next(n for n in nodes if n["node_id"] == 3)
+    source.ingest_node(node3)
+    ext3 = source._thread_ext_addr(node3["attributes"])
+    assert "bindings" not in source.store.nodes[ext3]["matter"]
+
+
 def test_attribute_update_event(source, nodes):
     node3 = next(n for n in nodes if n["node_id"] == 3)
     source.nodes[3] = node3

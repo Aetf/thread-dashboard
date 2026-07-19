@@ -137,6 +137,10 @@ class MatterSource:
                 continue
         section["neighbors"] = neighbors
 
+        bindings = self._bindings(attrs)
+        if bindings:
+            section["bindings"] = bindings
+
         prev_ext = self._ext_by_node.get(node["node_id"])
         if prev_ext and prev_ext != ext:
             self.store.set_node_section(prev_ext, "matter", {})
@@ -162,6 +166,28 @@ class MatterSource:
         others = {o["nodeId"]: o for o in self.store.summary.get("otherMatter", [])}
         others[entry["nodeId"]] = entry
         self.store.set_summary(otherMatter=sorted(others.values(), key=lambda o: o["nodeId"]))
+
+    @staticmethod
+    def _bindings(attrs: dict[str, Any]) -> list[dict[str, Any]]:
+        # Binding cluster (30) attribute 0 on any endpoint. Struct fields:
+        # 1=node, 2=group, 3=endpoint, 4=cluster; cluster absent means the
+        # whole target endpoint is bound.
+        bindings = []
+        for key, value in attrs.items():
+            m = re.match(r"^(\d+)/30/0$", key)
+            if not m or not isinstance(value, list):
+                continue
+            for b in value:
+                if not isinstance(b, dict):
+                    continue
+                bindings.append({
+                    "endpoint": int(m.group(1)),
+                    "targetNodeId": b.get("1"),
+                    "group": b.get("2"),
+                    "targetEndpoint": b.get("3"),
+                    "cluster": b.get("4"),
+                })
+        return bindings
 
     def _thread_ext_addr(self, attrs: dict[str, Any]) -> str | None:
         for iface in attrs.get("0/51/0") or []:
