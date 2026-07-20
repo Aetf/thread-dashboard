@@ -43,11 +43,63 @@ let wsFailures = 0;
 const nodeCache = new Map();
 
 let groupByArea = localStorage.getItem("groupByArea") !== "0";
+let showBindings = localStorage.getItem("showBindings") === "1";
+let showGroups = localStorage.getItem("showGroups") === "1";
+
+// Distinct hues for Matter group rings; assigned by first-seen order.
+const GROUP_PALETTE = [
+  "#7b52d1", "#1baf7a", "#2a78d6", "#eda100", "#d03b3b", "#0f9bb0", "#c85fb0",
+];
+const groupColorById = new Map();
+function groupColor(gid) {
+  if (!groupColorById.has(gid)) {
+    groupColorById.set(gid, GROUP_PALETTE[groupColorById.size % GROUP_PALETTE.length]);
+  }
+  return groupColorById.get(gid);
+}
+// Global group name map + member lists, recomputed each render.
+let groupNames = new Map();
+let groupMembers = new Map();
+function computeGroups() {
+  groupNames = new Map();
+  groupMembers = new Map();
+  for (const [ext, n] of Object.entries(state.nodes || {})) {
+    for (const g of (n.matter && n.matter.groups) || []) {
+      if (g.name && !groupNames.has(g.groupId)) groupNames.set(g.groupId, g.name);
+      groupColor(g.groupId);
+      if (g.member) {
+        if (!groupMembers.has(g.groupId)) groupMembers.set(g.groupId, []);
+        groupMembers.get(g.groupId).push(ext);
+      }
+    }
+  }
+}
+function groupLabel(gid) {
+  return groupNames.get(gid) ? `${groupNames.get(gid)}(#${gid})` : `组 ${gid}`;
+}
+
+// Manual layout: dragged nodes stay pinned (fx/fy) and are saved per browser,
+// as are dragged area centers; restored on the next visit.
+function loadJSON(key) {
+  try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+}
+const savedNodePos = loadJSON("nodePos");
+const savedAreaPos = loadJSON("areaPos");
+const persistNodePos = () => localStorage.setItem("nodePos", JSON.stringify(savedNodePos));
+const persistAreaPos = () => localStorage.setItem("areaPos", JSON.stringify(savedAreaPos));
 
 const svg = d3.select("#graph");
+svg.append("defs").append("marker")
+  .attr("id", "bind-arrow").attr("viewBox", "0 -4 8 8")
+  .attr("refX", 14).attr("refY", 0)
+  .attr("markerWidth", 7).attr("markerHeight", 7)
+  .attr("orient", "auto")
+  .append("path").attr("d", "M0,-4L8,0L0,4");
 const gRoot = svg.append("g");
 const gHulls = gRoot.append("g");
 const gLinks = gRoot.append("g");
+const gBindings = gRoot.append("g");
+const gGroupRings = gRoot.append("g");
 const gNodes = gRoot.append("g");
 const tooltip = document.getElementById("tooltip");
 
@@ -85,7 +137,12 @@ function computeAreaCenters(nodes) {
   const enclose = d3.packEnclose(circles);
   const s = Math.min(1, (Math.min(rect.width, rect.height) * 0.47) / enclose.r);
   for (const c of circles) {
-    areaCenters.set(c.area, { x: (c.x - enclose.x) * s, y: (c.y - enclose.y) * s, r: c.r * s });
+    const saved = savedAreaPos[c.area];
+    areaCenters.set(c.area, {
+      x: saved ? saved.x : (c.x - enclose.x) * s,
+      y: saved ? saved.y : (c.y - enclose.y) * s,
+      r: c.r * s,
+    });
   }
 }
 
@@ -214,6 +271,8 @@ function renderGraph() {
     let cached = nodeCache.get(id);
     if (!cached) {
       cached = { id };
+      const p = savedNodePos[id];
+      if (p) Object.assign(cached, { x: p.x, y: p.y, fx: p.x, fy: p.y });
       nodeCache.set(id, cached);
     }
     Object.assign(cached, { data: n });
@@ -247,9 +306,23 @@ function renderGraph() {
         d3.drag()
           .on("start", (ev, d) => { if (!ev.active) sim.alphaTarget(0.2).restart(); d.fx = d.x; d.fy = d.y; })
           .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
-          .on("end", (ev, d) => { if (!ev.active) sim.alphaTarget(0); d.fx = null; d.fy = null; })
+          .on("end", (ev, d) => {
+            if (!ev.active) sim.alphaTarget(0);
+            // Keep the node pinned where the user dropped it.
+            savedNodePos[d.id] = { x: d.fx, y: d.fy };
+            persistNodePos();
+            syncPinned();
+          })
       );
       g.on("click", (ev, d) => { selected = d.id; renderSidebar(d.data); highlight(); });
+      g.on("dblclick", (ev, d) => {
+        ev.stopPropagation(); // keep d3.zoom's dblclick from firing
+        d.fx = d.fy = null;
+        delete savedNodePos[d.id];
+        persistNodePos();
+        syncPinned();
+        sim.alpha(0.3).restart();
+      });
       g.on("mousemove", (ev, d) => showTip(ev, nodeTip(d.data)));
       g.on("mouseleave", hideTip);
       return g;
@@ -259,7 +332,8 @@ function renderGraph() {
     .attr("class", (d) => {
       const off = d.data.online === false ? " offline" : "";
       const sel = d.id === selected ? " selected" : "";
-      return `node${off}${sel}`;
+      const pin = d.fx != null ? " pinned" : "";
+      return `node${off}${sel}${pin}`;
     });
   node
     .select("path.shape")
@@ -280,10 +354,118 @@ function renderGraph() {
     }
   });
 
+  computeGroups();
+  renderBindings();
+  renderGroupRings();
+  renderGroupLegend();
+
   computeAreaCenters(nodes);
   sim.nodes(nodes);
   sim.force("link").links(links);
   sim.alpha(0.25).restart();
+}
+
+// Matter binding edges are a display-only overlay: they don't join the force
+// simulation, so toggling them never disturbs the mesh layout. A group binding
+// (target is a group, not a node) fans out to every member that holds the key.
+function bindingLinks() {
+  if (!showBindings) return [];
+  const extByNodeId = new Map();
+  for (const [ext, n] of Object.entries(state.nodes)) {
+    if (n.matter && n.matter.nodeId != null) extByNodeId.set(n.matter.nodeId, ext);
+  }
+  const agg = new Map(); // one edge per (source, target), clusters/group merged
+  const add = (src, dst, cluster, group) => {
+    if (!dst || dst === src) return;
+    const key = `${src}|${dst}`;
+    let e = agg.get(key);
+    if (!e) {
+      e = { a: src, b: dst, clusters: new Set(), group: group ?? null,
+            sn: nodeCache.get(src), tn: nodeCache.get(dst) };
+      agg.set(key, e);
+    }
+    if (cluster != null) e.clusters.add(cluster);
+    if (group != null) e.group = group;
+  };
+  for (const [ext, n] of Object.entries(state.nodes)) {
+    for (const b of (n.matter && n.matter.bindings) || []) {
+      if (b.group != null) {
+        for (const dst of groupMembers.get(b.group) || []) add(ext, dst, b.cluster, b.group);
+      } else if (b.targetNodeId != null) {
+        add(ext, extByNodeId.get(b.targetNodeId), b.cluster, null);
+      }
+    }
+  }
+  return [...agg.values()];
+}
+
+// One ring per (member node, group). Purely decorative overlay.
+function ringData() {
+  if (!showGroups) return [];
+  const out = [];
+  for (const [ext, n] of Object.entries(state.nodes)) {
+    let i = 0;
+    const gs = ((n.matter && n.matter.groups) || []).filter((g) => g.member);
+    for (const g of gs) {
+      out.push({ key: `${ext}|${g.groupId}`, ext, gid: g.groupId,
+                 ring: i++, node: nodeCache.get(ext) });
+    }
+  }
+  return out;
+}
+
+function renderGroupRings() {
+  gGroupRings
+    .selectAll("circle.group-ring")
+    .data(ringData(), (d) => d.key)
+    .join("circle")
+    .attr("class", "group-ring")
+    .attr("r", (d) => 15 + d.ring * 4)
+    .style("stroke", (d) => groupColor(d.gid))
+    .on("mousemove", (ev, d) => showTip(ev, `<b>${esc(groupLabel(d.gid))}</b><br><span class="tt-sub">Matter 分组成员</span>`))
+    .on("mouseleave", hideTip);
+}
+
+function renderGroupLegend() {
+  const el = document.getElementById("group-legend");
+  const ids = [...groupNames.keys(), ...[...groupMembers.keys()].filter((g) => !groupNames.has(g))];
+  if (!showGroups || !ids.length) {
+    el.classList.add("hidden");
+    el.innerHTML = "";
+    return;
+  }
+  el.classList.remove("hidden");
+  el.innerHTML = `<div class="lg-title">Matter 分组</div>` +
+    [...new Set(ids)].sort((a, b) => a - b).map((gid) => {
+      const cnt = (groupMembers.get(gid) || []).length;
+      return `<div class="lg-row"><span class="lg-ring" style="border-color:${groupColor(gid)}"></span>${esc(groupLabel(gid))} · ${cnt}</div>`;
+    }).join("");
+}
+
+function renderBindings() {
+  gBindings
+    .selectAll("path.binding")
+    .data(bindingLinks(), (d) => `${d.a}|${d.b}`)
+    .join("path")
+    .attr("class", "binding")
+    .on("mousemove", (ev, d) => showTip(ev, bindingTip(d)))
+    .on("mouseleave", hideTip);
+}
+
+function bindingPath(d) {
+  const s = d.sn, t = d.tn;
+  if (!s || !t || s.x == null || t.x == null) return "";
+  // Slight arc so bindings don't sit on top of mesh links between the same pair.
+  const dx = t.x - s.x, dy = t.y - s.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const k = Math.min(26, len * 0.18);
+  const mx = (s.x + t.x) / 2 - (dy / len) * k;
+  const my = (s.y + t.y) / 2 + (dx / len) * k;
+  return `M${s.x},${s.y}Q${mx},${my} ${t.x},${t.y}`;
+}
+
+function syncPinned() {
+  gNodes.selectAll("g.node").classed("pinned", (d) => d.fx != null);
 }
 
 function renderHulls() {
@@ -314,6 +496,7 @@ function renderHulls() {
   const enter = sel.enter().append("g").attr("class", "hull");
   enter.append("path");
   enter.append("text");
+  enter.call(hullDrag);
   sel.exit().remove();
   const all = enter.merge(sel);
   all.select("path").attr("d", (d) => `M${d.hull.join("L")}Z`);
@@ -329,6 +512,10 @@ function ticked() {
   gLinks.selectAll("line.link")
     .attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
     .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
+  gBindings.selectAll("path.binding").attr("d", bindingPath);
+  gGroupRings.selectAll("circle.group-ring")
+    .attr("cx", (d) => (d.node && d.node.x) || 0)
+    .attr("cy", (d) => (d.node && d.node.y) || 0);
   gNodes.selectAll("g.node").attr("transform", (d) => `translate(${d.x},${d.y})`);
   renderHulls();
 }
@@ -336,6 +523,31 @@ function ticked() {
 function highlight() {
   gNodes.selectAll("g.node").classed("selected", (d) => d.id === selected);
 }
+
+// Dragging a hull moves the whole area: its cluster center plus every member
+// node (pinned members keep their offsets and their saved positions follow).
+const hullDrag = d3.drag()
+  .on("start", () => sim.alphaTarget(0.12).restart())
+  .on("drag", (ev, d) => {
+    const c = areaCenters.get(d.area);
+    if (c) {
+      c.x += ev.dx; c.y += ev.dy;
+      savedAreaPos[d.area] = { x: c.x, y: c.y };
+    }
+    for (const m of sim.nodes()) {
+      if ((m.data.area || "__none__") !== d.area) continue;
+      m.x += ev.dx; m.y += ev.dy;
+      if (m.fx != null) {
+        m.fx += ev.dx; m.fy += ev.dy;
+        savedNodePos[m.id] = { x: m.fx, y: m.fy };
+      }
+    }
+  })
+  .on("end", () => {
+    sim.alphaTarget(0);
+    persistAreaPos();
+    persistNodePos();
+  });
 
 /* ---------- tooltip ---------- */
 
@@ -363,6 +575,23 @@ function nodeTip(n) {
     n.online === false ? `<span style="color:var(--status-critical)">离线</span>` : null,
   ];
   return parts.filter(Boolean).join("<br>");
+}
+
+const CLUSTER_NAMES = {
+  3: "Identify", 4: "Groups", 6: "OnOff", 8: "Level",
+  257: "DoorLock", 258: "WindowCovering", 513: "Thermostat", 768: "Color",
+};
+function clusterName(c) {
+  return CLUSTER_NAMES[c] || `0x${c.toString(16)}`;
+}
+
+function bindingTip(d) {
+  const cl = [...d.clusters].sort((a, b) => a - b).map(clusterName).join(", ");
+  return [
+    `<b>${esc(shortName(state.nodes[d.a]))} → ${esc(shortName(state.nodes[d.b]))}</b>`,
+    `<span class="tt-sub">Matter 绑定${d.group != null ? ` · 经${esc(groupLabel(d.group))}` : ""}</span>`,
+    cl || (d.group != null ? "全部命令" : null),
+  ].filter(Boolean).join("<br>");
 }
 
 function linkTip(e) {
@@ -444,6 +673,42 @@ function renderSidebar(n) {
       ["重启次数", matter.rebootCount],
       ["可用", matter.available != null ? (matter.available ? "是" : "否") : null],
     ])}`;
+    const grps = matter.groups || [];
+    if (grps.length) {
+      html += `<div class="subtle" style="margin-top:6px">分组(${grps.length})</div>
+        <table class="mini-table"><tr><th>组</th><th>端点</th><th>身份</th></tr>` +
+        grps.map((g) =>
+          `<tr><td>${esc(g.name ? `${g.name}(#${g.groupId})` : `组 ${g.groupId}`)}</td>
+           <td>${g.endpoints != null ? esc((g.endpoints || []).join(", ")) : ""}</td>
+           <td>${g.member ? "成员" : "持组密钥"}</td></tr>`).join("") + `</table>`;
+    }
+    const binds = matter.bindings || [];
+    if (binds.length) {
+      html += `<div class="subtle" style="margin-top:6px">Matter 绑定(${binds.length})</div>
+        <table class="mini-table"><tr><th>目标</th><th>Cluster</th></tr>` +
+        binds.map((b) => {
+          const target = b.group != null
+            ? (state && groupNames.get(b.group) ? `${groupNames.get(b.group)}(#${b.group})` : `组 ${b.group}`)
+            : `${matterNodeName(b.targetNodeId)}${b.targetEndpoint != null ? ` · ep${b.targetEndpoint}` : ""}`;
+          return `<tr><td>${esc(target)}</td>
+            <td>${b.cluster != null ? esc(clusterName(b.cluster)) : "整个端点"}</td></tr>`;
+        }).join("") + `</table>`;
+    }
+    const acl = matter.acl || [];
+    if (acl.length) {
+      html += `<div class="subtle" style="margin-top:6px">访问控制(ACL,${acl.length})</div>
+        <table class="mini-table"><tr><th>主体</th><th>权限</th><th>目标</th></tr>` +
+        acl.map((e) => {
+          const subj = (e.subjects || []).map((s) => aclSubject(s, e.authMode)).join(", ") ||
+            (e.authMode === 3 ? "任意组" : "任意");
+          const tgt = (e.targets || []).length
+            ? e.targets.map((t) => t.cluster != null ? clusterName(t.cluster) : `ep${t.endpoint}`).join(", ")
+            : "全部";
+          return `<tr><td>${esc(subj)}</td>
+            <td>${esc(e.privilegeName || e.privilege)}${e.authModeName ? ` · ${esc(e.authModeName)}` : ""}</td>
+            <td>${esc(tgt)}</td></tr>`;
+        }).join("") + `</table>`;
+    }
     const nbs = matter.neighbors || [];
     if (nbs.length) {
       html += `<div class="subtle" style="margin-top:6px">设备视角邻居表(${nbs.length})</div>
@@ -476,6 +741,23 @@ function renderSidebar(n) {
   }
 
   document.getElementById("sidebar-content").innerHTML = html;
+}
+
+function aclSubject(subject, authMode) {
+  // Group auth-mode → subject is a group id; CASE → a node id. 112233 is the
+  // well-known controller/admin node id used by the Matter server fabric.
+  if (authMode === 3) return groupLabel(subject);
+  if (subject === 112233) return "管理器";
+  return matterNodeName(subject);
+}
+
+function matterNodeName(nodeId) {
+  for (const n of Object.values(state.nodes)) {
+    if (n.matter && n.matter.nodeId === nodeId) return shortName(n);
+  }
+  const o = ((state.summary || {}).otherMatter || []).find((x) => x.nodeId === nodeId);
+  if (o) return o.nodeLabel || [o.vendorName, o.productName].filter(Boolean).join(" ") || `节点 ${nodeId}`;
+  return `节点 ${nodeId}`;
 }
 
 function fmtMode(m) {
@@ -553,6 +835,39 @@ btnArea.addEventListener("click", () => {
   if (state) renderGraph();
 });
 syncAreaBtn();
+const btnBinding = document.getElementById("btn-binding");
+function syncBindingBtn() {
+  btnBinding.classList.toggle("active", showBindings);
+  document.getElementById("lg-binding").classList.toggle("hidden", !showBindings);
+}
+btnBinding.addEventListener("click", () => {
+  showBindings = !showBindings;
+  localStorage.setItem("showBindings", showBindings ? "1" : "0");
+  syncBindingBtn();
+  if (state) { renderBindings(); ticked(); }
+});
+syncBindingBtn();
+const btnGroup = document.getElementById("btn-group");
+function syncGroupBtn() {
+  btnGroup.classList.toggle("active", showGroups);
+}
+btnGroup.addEventListener("click", () => {
+  showGroups = !showGroups;
+  localStorage.setItem("showGroups", showGroups ? "1" : "0");
+  syncGroupBtn();
+  if (state) { renderGroupRings(); renderGroupLegend(); ticked(); }
+});
+syncGroupBtn();
+document.getElementById("btn-reset").addEventListener("click", () => {
+  localStorage.removeItem("nodePos");
+  localStorage.removeItem("areaPos");
+  for (const k of Object.keys(savedNodePos)) delete savedNodePos[k];
+  for (const k of Object.keys(savedAreaPos)) delete savedAreaPos[k];
+  for (const d of sim.nodes()) d.fx = d.fy = null;
+  syncPinned();
+  if (state) renderGraph();
+  sim.alpha(0.8).restart();
+});
 document.getElementById("sidebar-close").addEventListener("click", () => {
   document.getElementById("sidebar").classList.add("hidden");
   selected = null;

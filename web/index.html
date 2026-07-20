@@ -13,6 +13,9 @@
   <div class="spacer"></div>
   <div id="sources" class="chips"></div>
   <button id="btn-area" title="按 Home Assistant 区域聚类布局">按区域</button>
+  <button id="btn-binding" title="叠加显示 Matter 绑定关系(不影响布局)">绑定</button>
+  <button id="btn-group" title="叠加显示 Matter 分组成员(不影响布局)">分组</button>
+  <button id="btn-reset" title="清除手动固定的节点/区域位置,恢复自动布局">重置布局</button>
   <button id="btn-refresh" title="立即触发一轮网络诊断">刷新诊断</button>
   <button id="btn-table" title="表格视图">表格</button>
 </header>
@@ -31,7 +34,10 @@
       <div class="lg-row"><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" class="lg-link q3"/></svg>链路质量高</div>
       <div class="lg-row"><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" class="lg-link weak"/></svg>弱链路</div>
       <div class="lg-row"><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" class="lg-link child"/></svg>父子链路</div>
+      <div class="lg-row hidden" id="lg-binding"><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" class="lg-link binding"/></svg>Matter 绑定</div>
       <div class="lg-row"><span class="lg-off"></span>离线 / 失联</div>
+      <div id="group-legend" class="hidden"></div>
+      <div class="lg-note">拖动节点/区域可固定位置(记录在本浏览器)<br>双击节点取消固定</div>
     </div>
   </div>
   <aside id="sidebar" class="hidden">

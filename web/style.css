@@ -18,6 +18,7 @@
   --status-good: #0ca30c;
   --link: light-dark(#a9a8a0, #55544f);
   --link-child: light-dark(#c3c2b7, #383835);
+  --binding: light-dark(#7b52d1, #a58aec);
 }
 
 * { box-sizing: border-box; }
@@ -86,6 +87,7 @@ button.active { border-color: var(--role-leader); color: var(--role-leader); }
   stroke-opacity: 0.5;
   stroke-width: 1px;
   stroke-linejoin: round;
+  cursor: grab;
 }
 .hull text {
   font-size: 11px;
@@ -115,8 +117,26 @@ main { flex: 1; display: flex; min-height: 0; position: relative; }
 .link.weak { stroke: var(--status-serious); stroke-dasharray: 5 3; }
 .link.hover { stroke: var(--role-leader); stroke-opacity: 1; }
 
+path.binding {
+  fill: none;
+  stroke: var(--binding);
+  stroke-width: 1.6px;
+  stroke-dasharray: 7 4;
+  stroke-opacity: 0.85;
+  marker-end: url(#bind-arrow);
+}
+#bind-arrow path { fill: var(--binding); }
+
+circle.group-ring {
+  fill: none;
+  stroke-width: 2px;
+  stroke-opacity: 0.9;
+  pointer-events: stroke;
+}
+
 .node path.shape { stroke: var(--surface-1); stroke-width: 2px; cursor: pointer; }
 .node.offline path.shape { fill: var(--text-muted) !important; stroke: var(--status-critical); stroke-dasharray: 2 2; }
+.node.pinned path.shape { stroke: var(--text-muted); }
 .node.selected path.shape { stroke: var(--text-primary); }
 .node text.label {
   font-size: 10px;
@@ -151,6 +171,14 @@ main { flex: 1; display: flex; min-height: 0; position: relative; }
 .lg-link.q3 { stroke-width: 2.5px; }
 .lg-link.weak { stroke: var(--status-serious); stroke-dasharray: 5 3; }
 .lg-link.child { stroke: var(--link-child); stroke-dasharray: 3 3; }
+.lg-link.binding { stroke: var(--binding); stroke-dasharray: 7 4; }
+.lg-note { color: var(--text-muted); font-size: 10px; line-height: 1.5; margin-top: 6px; }
+#group-legend { margin-top: 6px; border-top: 1px solid var(--grid); padding-top: 4px; }
+.lg-ring {
+  width: 11px; height: 11px; border-radius: 50%;
+  border: 2px solid var(--text-muted);
+  display: inline-block;
+}
 .lg-badge {
   font-size: 7px; font-weight: 700;
   border: 1px solid var(--baseline);
