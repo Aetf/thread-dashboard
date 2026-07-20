@@ -26,6 +26,10 @@ ROUTING_ROLES = {
     3: "end-device", 4: "reed", 5: "router", 6: "leader",
 }
 
+# AccessControl cluster enums (per Matter spec).
+ACL_PRIVILEGES = {1: "view", 2: "proxy-view", 3: "operate", 4: "manage", 5: "administer"}
+ACL_AUTH_MODES = {1: "pase", 2: "case", 3: "group"}
+
 
 def b64_to_hex(value: str) -> str:
     return base64.b64decode(value).hex()
@@ -141,6 +145,14 @@ class MatterSource:
         if bindings:
             section["bindings"] = bindings
 
+        groups = self._groups(attrs)
+        if groups:
+            section["groups"] = groups
+
+        acl = self._acl(attrs)
+        if acl:
+            section["acl"] = acl
+
         prev_ext = self._ext_by_node.get(node["node_id"])
         if prev_ext and prev_ext != ext:
             self.store.set_node_section(prev_ext, "matter", {})
@@ -188,6 +200,66 @@ class MatterSource:
                     "cluster": b.get("4"),
                 })
         return bindings
+
+    @staticmethod
+    def _groups(attrs: dict[str, Any]) -> list[dict[str, Any]]:
+        # Group membership from GroupKeyManagement (cluster 63): GroupKeyMap
+        # (0/63/0) says which groups this node holds a key for; GroupTable
+        # (0/63/1) carries the name + endpoints for groups it is actually in.
+        # A switch that groupcasts holds the key but has an empty GroupTable —
+        # marked member=False so it isn't drawn as a group member.
+        table: dict[int, dict[str, Any]] = {}
+        for t in attrs.get("0/63/1") or []:
+            if isinstance(t, dict) and t.get("1") is not None:
+                table[t["1"]] = t
+        out: list[dict[str, Any]] = []
+        seen: set[int] = set()
+        for m in attrs.get("0/63/0") or []:
+            if not isinstance(m, dict) or m.get("1") is None:
+                continue
+            gid = m["1"]
+            if gid in seen:
+                continue
+            seen.add(gid)
+            t = table.get(gid)
+            out.append({
+                "groupId": gid,
+                "keySetId": m.get("2"),
+                "name": (t.get("3") if t else None) or None,
+                "member": t is not None,
+                "endpoints": t.get("2") if t else None,
+            })
+        for gid, t in table.items():
+            if gid not in seen:
+                out.append({"groupId": gid, "keySetId": None,
+                            "name": t.get("3") or None, "member": True,
+                            "endpoints": t.get("2")})
+        return sorted(out, key=lambda g: g["groupId"])
+
+    @staticmethod
+    def _acl(attrs: dict[str, Any]) -> list[dict[str, Any]]:
+        # AccessControl cluster (31) attribute 0: list of entries. Struct fields
+        # Privilege(1) AuthMode(2) Subjects(3) Targets(4) FabricIndex(254);
+        # a Target is Cluster(0) Endpoint(1) DeviceType(2).
+        out: list[dict[str, Any]] = []
+        for e in attrs.get("0/31/0") or []:
+            if not isinstance(e, dict):
+                continue
+            targets = []
+            for t in e.get("4") or []:
+                if isinstance(t, dict):
+                    targets.append({"cluster": t.get("0"), "endpoint": t.get("1"),
+                                    "deviceType": t.get("2")})
+            out.append({
+                "privilege": e.get("1"),
+                "privilegeName": ACL_PRIVILEGES.get(e.get("1")),
+                "authMode": e.get("2"),
+                "authModeName": ACL_AUTH_MODES.get(e.get("2")),
+                "subjects": e.get("3") or [],
+                "targets": targets,
+                "fabricIndex": e.get("254"),
+            })
+        return out
 
     def _thread_ext_addr(self, attrs: dict[str, Any]) -> str | None:
         for iface in attrs.get("0/51/0") or []:

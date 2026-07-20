@@ -74,6 +74,46 @@ def test_bindings_parsed(source, nodes):
     assert "bindings" not in source.store.nodes[ext3]["matter"]
 
 
+def test_group_binding_parsed(source):
+    # A switch's group binding carries only Group(2) + fabricIndex — no target
+    # node, no cluster (means "all commands to the group").
+    binds = MatterSource._bindings({"2/30/0": [{"2": 1, "254": 2}]})
+    assert binds == [{"endpoint": 2, "targetNodeId": None, "group": 1,
+                      "targetEndpoint": None, "cluster": None}]
+
+
+def test_groups_parsed():
+    # A light: holds the key (GroupKeyMap) and is a named member (GroupTable).
+    light = MatterSource._groups({
+        "0/63/0": [{"1": 1, "2": 1, "254": 2}],
+        "0/63/1": [{"1": 1, "2": [1], "3": "MIU", "254": 2}],
+    })
+    assert light == [{"groupId": 1, "keySetId": 1, "name": "MIU",
+                      "member": True, "endpoints": [1]}]
+    # A switch: holds the key but its GroupTable is empty → key holder, not member.
+    switch = MatterSource._groups({
+        "0/63/0": [{"1": 1, "2": 1, "254": 2}],
+        "0/63/1": [],
+    })
+    assert switch == [{"groupId": 1, "keySetId": 1, "name": None,
+                       "member": False, "endpoints": None}]
+    assert MatterSource._groups({}) == []
+
+
+def test_acl_parsed():
+    acl = MatterSource._acl({"0/31/0": [
+        {"1": 5, "2": 2, "3": [112233], "4": None, "254": 2},
+        {"1": 5, "2": 2, "3": [39], "4": [{"0": 6, "1": 1, "2": None}], "254": 2},
+        {"1": 3, "2": 3, "3": [2], "4": None, "254": 2},
+    ]})
+    assert acl[0] == {"privilege": 5, "privilegeName": "administer",
+                      "authMode": 2, "authModeName": "case", "subjects": [112233],
+                      "targets": [], "fabricIndex": 2}
+    assert acl[1]["targets"] == [{"cluster": 6, "endpoint": 1, "deviceType": None}]
+    # Group auth-mode entry: subject is a group id.
+    assert acl[2]["authModeName"] == "group" and acl[2]["subjects"] == [2]
+
+
 def test_attribute_update_event(source, nodes):
     node3 = next(n for n in nodes if n["node_id"] == 3)
     source.nodes[3] = node3
