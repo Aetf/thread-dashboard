@@ -19,11 +19,17 @@ uv sync && uv run pytest          # 单测(解析器 fixture 来自实测抓包)
 DATA_DIR=./data uv run python -m thread_dashboard.main   # 开发运行 :8480
 ```
 
-容器(rootless podman + quadlet,单元文件在 `~/.config/containers/systemd/`):
+容器(rootless podman + quadlet,单元文件由部署方管理,本仓库同时是
+[vfox 插件](https://mise.jdx.dev/dev-tools/backends/vfox.html),host 用 mise
+按 commit pin 安装源码后从固定路径构建):
 
 ```sh
+# 开发迭代(从工作树直接构建)
 podman build -t thread-dashboard .
 systemctl --user restart thread-dashboard
+
+# 正式发布 = commit + push,然后在 host 的 mise 配置里更新 pin 并
+# mise install && mise run projects:sync
 ```
 
 环境变量见 `src/thread_dashboard/config.py`(OTBR_BASE / MATTER_WS / HA_URL /
