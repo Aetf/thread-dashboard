@@ -201,7 +201,9 @@ connect();
 /* ---------- rendering ---------- */
 
 function shortName(n) {
-  return n.name || (n.extAddress || "").slice(-4);
+  if (n.name) return n.name;
+  const tail = (n.extAddress || "").slice(-4);
+  return n.thread && n.thread.stale ? `${tail} (残留)` : tail;
 }
 
 function bestRssi(n) {
@@ -567,14 +569,18 @@ function hideTip() { tooltip.classList.add("hidden"); }
 
 function nodeTip(n) {
   const rssi = bestRssi(n);
-  const esp = n.esphome || {};
+  const esp = n.esphome || {}, br = n.br || {}, thread = n.thread || {};
+  const brDev = [br.vendor, br.model].filter(Boolean).join(" ");
   const parts = [
     `<b>${esc(shortName(n))}</b> <span class="tt-sub">${ROLE_LABEL[n.role] || n.role}${n.borderRouter ? " · BR" : ""}${Object.keys(esp).length ? " · ESPHome" : ""}</span>`,
     n.rloc16 ? `RLOC16 ${esc(n.rloc16)}` : null,
     rssi != null ? `RSSI ${rssi} dBm` : null,
     n.matter?.batteryPercent != null ? `电池 ${n.matter.batteryPercent}%` : null,
     esp.board ? `开发板 ${esc(esp.board)}` : null,
-    n.online === false ? `<span style="color:var(--status-critical)">离线</span>` : null,
+    brDev ? esc(brDev) : null,
+    n.online === false
+      ? `<span style="color:var(--status-critical)">离线${thread.stale ? " · OTBR缓存残留" : ""}</span>`
+      : null,
   ];
   return parts.filter(Boolean).join("<br>");
 }
@@ -629,10 +635,20 @@ function fmtMac(m) {
   return m.match(/.{2}/g).join(":");
 }
 
+function fmtIsoTime(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const ageSec = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+  const pad = (x) => String(x).padStart(2, "0");
+  const stamp = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return ageSec >= 120 ? `${stamp} (${fmtDuration(ageSec)}前)` : stamp;
+}
+
 function renderSidebar(n) {
   const el = document.getElementById("sidebar");
   el.classList.remove("hidden");
-  const diag = n.diag || {}, child = n.child || {}, matter = n.matter || {}, esphome = n.esphome || {}, ha = n.ha || {}, thread = n.thread || {};
+  const diag = n.diag || {}, child = n.child || {}, br = n.br || {}, matter = n.matter || {}, esphome = n.esphome || {}, ha = n.ha || {}, thread = n.thread || {};
 
   const online = n.online === false
     ? `<span class="pill offline">离线</span>`
@@ -640,7 +656,7 @@ function renderSidebar(n) {
 
   let html = `
     <h2>${esc(shortName(n))} ${online}</h2>
-    <div class="subtle">${ROLE_LABEL[n.role] || n.role}${n.borderRouter ? " · Border Router" : ""}${Object.keys(esphome).length ? " · ESPHome" : ""}${diag.stale ? " · 诊断数据过期" : ""}</div>
+    <div class="subtle">${ROLE_LABEL[n.role] || n.role}${n.borderRouter ? " · Border Router" : ""}${Object.keys(esphome).length ? " · ESPHome" : ""}${diag.stale ? " · 诊断数据过期" : ""}${thread.stale ? " · OTBR 缓存残留" : ""}</div>
 
     <h3>Thread</h3>
     ${kv([
@@ -648,11 +664,22 @@ function renderSidebar(n) {
       ["RLOC16", esc(n.rloc16)],
       ["Router ID", diag.routerId],
       ["模式", fmtMode(child.rxOnWhenIdle != null ? child : (thread.mode || {}))],
-      ["版本", diag.version ?? child.version],
-      ["mDNS 名称", esc((n.mdns || {}).name || esphome.server)],
+      ["版本", diag.version ?? child.version ?? br.threadVersion],
+      ["mDNS 名称", esc((n.mdns || {}).name || esphome.server || br.server)],
       ["OMR 地址", esc(thread.omrIpv6Address)],
       ["IPv6", (diag.ipv6Addresses || []).map(esc).join("<br>")],
+      ["最后发现", thread.updated ? `${esc(fmtIsoTime(thread.updated))}${thread.stale ? " · 已失联" : ""}` : null],
     ])}`;
+
+  if (Object.keys(br).length) {
+    html += `<h3>Border Router</h3>${kv([
+      ["名称", esc(br.name)],
+      ["设备", [br.vendor, br.model].filter(Boolean).map(esc).join(" · ")],
+      ["Thread 版本", esc(br.threadVersion)],
+      ["局域网地址", esc(br.host)],
+      ["主机", esc(br.server)],
+    ])}`;
+  }
 
   if (child.parent) {
     html += `<h3>父子链路</h3>${kv([
@@ -798,7 +825,7 @@ function renderTable() {
     .map((n) => {
       const rssi = bestRssi(n);
       const err = frameErr(n);
-      const srcs = ["thread", "diag", "child", "matter", "esphome", "ha", "mdns"]
+      const srcs = ["thread", "diag", "child", "br", "matter", "esphome", "ha", "mdns"]
         .filter((s) => n[s] && Object.keys(n[s]).length).join(", ");
       return `<tr data-ext="${n.extAddress}">
         <td>${esc(shortName(n))}</td>

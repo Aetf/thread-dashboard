@@ -8,6 +8,7 @@ in the browser, and we persist the refresh token to keep access tokens fresh.
 import asyncio
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -26,6 +27,20 @@ def _norm(name: str) -> str:
 
 def _norm_hex(val: str) -> str:
     return "".join(c for c in val.lower() if c in "0123456789abcdef")
+
+
+_MATTER_DEVID_RE = re.compile(
+    r"^deviceid_[0-9a-fA-F]+-([0-9a-fA-F]{16})-MatterNodeDevice$"
+)
+
+
+def parse_matter_node_id(identifiers: list[Any]) -> int | None:
+    for item in identifiers or []:
+        if len(item) >= 2 and str(item[0]) == "matter":
+            m = _MATTER_DEVID_RE.match(str(item[1]))
+            if m:
+                return int(m.group(1), 16)
+    return None
 
 
 class HaAuth:
@@ -162,6 +177,12 @@ class HaSource:
         self._esphome_by_mac: dict[str, str] = {}
         self._esphome_by_name: dict[str, str] = {}
         self._esphome_devices: set[str] = set()
+        # Matter node_id -> ha device id (parsed from HA matter identifiers so
+        # nodes whose GeneralDiagnostics HardwareAddress differs from their
+        # active Thread extAddress still join the right mesh node).
+        self._matter_by_node_id: dict[int, str] = {}
+        # Google Cast UUID hex -> ha device id (for Google Border Routers).
+        self._cast_by_id: dict[str, str] = {}
 
     async def run(self) -> None:
         auth_detail = "authorize via the dashboard page"
@@ -272,23 +293,39 @@ class HaSource:
         self._esphome_by_mac.clear()
         self._esphome_by_name.clear()
         self._esphome_devices.clear()
+        self._matter_by_node_id.clear()
+        self._cast_by_id.clear()
         for dev in devices:
             domains = {str(i[0]) for i in dev.get("identifiers", []) if i}
+            dev_ents = entities_by_device.get(dev["id"], [])
+            dev_area_id = dev.get("area_id") or next(
+                (e.get("area_id") for e in dev_ents if e.get("area_id")), None
+            )
             meta = {
                 "deviceId": dev["id"],
                 "name": dev.get("name_by_user") or dev.get("name"),
-                "area": area_names.get(dev.get("area_id")),
+                "area": area_names.get(dev_area_id),
                 "manufacturer": dev.get("manufacturer"),
                 "model": dev.get("model"),
                 "swVersion": dev.get("sw_version"),
                 "via": dev.get("via_device_id"),
-                "entities": [e["entity_id"] for e in entities_by_device.get(dev["id"], [])],
+                "entities": [e["entity_id"] for e in dev_ents],
             }
             self._device_meta[dev["id"]] = meta
             if "matter" in domains:
-                ext = await self._matter_mac(dev["id"])
-                if ext:
-                    self._device_by_ext[ext] = dev["id"]
+                nid = parse_matter_node_id(dev.get("identifiers", []))
+                if nid is not None:
+                    self._matter_by_node_id[nid] = dev["id"]
+                else:
+                    ext = await self._matter_mac(dev["id"])
+                    if ext:
+                        self._device_by_ext[ext] = dev["id"]
+            if "cast" in domains:
+                for item in dev.get("identifiers", []) or []:
+                    if len(item) >= 2 and str(item[0]) == "cast":
+                        cid = _norm_hex(str(item[1]))
+                        if cid:
+                            self._cast_by_id[cid] = dev["id"]
             # homekit_controller uses namespaced identifier domains like
             # "homekit_controller:accessory-id" with values
             # "<pairing-id>:aid:<n>" — the pairing id equals the mDNS TXT id.
@@ -343,10 +380,32 @@ class HaSource:
             diag = await self._cmd("matter/node_diagnostics", device_id=device_id)
         except Exception:
             return None
+        if (diag or {}).get("network_type") not in (None, "thread"):
+            return None
         mac = (diag or {}).get("mac_address")
         if mac:
-            return mac.replace(":", "").lower()
+            h = _norm_hex(str(mac))
+            if len(h) == 16:
+                return h
         return None
+
+    def _link_matter_nodes(self) -> None:
+        for ext, node in self.store.nodes.items():
+            nid = (node.get("matter") or {}).get("nodeId")
+            if nid is not None and nid in self._matter_by_node_id:
+                did = self._matter_by_node_id[nid]
+                for k, v in list(self._device_by_ext.items()):
+                    if v == did and k != ext:
+                        del self._device_by_ext[k]
+                self._device_by_ext[ext] = did
+
+    def _link_br_nodes(self) -> None:
+        for ext, node in self.store.nodes.items():
+            if ext in self._device_by_ext:
+                continue
+            cid = _norm_hex(str((node.get("br") or {}).get("castId") or ""))
+            if cid and cid in self._cast_by_id:
+                self._device_by_ext[ext] = self._cast_by_id[cid]
 
     def _link_homekit_nodes(self) -> None:
         for ext, node in self.store.nodes.items():
@@ -425,7 +484,9 @@ class HaSource:
                 self._device_by_ext[ext] = device_id
 
     async def _refresh_states(self) -> None:
+        self._link_matter_nodes()
         self._link_homekit_nodes()
+        self._link_br_nodes()
         states = await self._cmd("get_states")
         by_entity = {s["entity_id"]: s for s in states}
         self._link_esphome_nodes(by_entity)

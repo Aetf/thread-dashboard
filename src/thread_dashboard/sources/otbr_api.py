@@ -10,6 +10,7 @@ Known quirks of the current upstream implementation (verified 2026-07-17):
 """
 
 import asyncio
+from datetime import datetime
 import logging
 from typing import Any
 
@@ -29,6 +30,15 @@ DIAG_TLVS = [
 ]
 
 TERMINAL = {"completed", "stopped", "failed"}
+
+
+def _parse_iso(value: Any) -> float | None:
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except ValueError:
+        return None
 
 
 class OtbrSource:
@@ -133,18 +143,38 @@ class OtbrSource:
         self.ingest_devices(devices)
 
     def ingest_devices(self, devices: dict[str, Any]) -> None:
-        for item in devices.get("data", []):
+        items = devices.get("data", [])
+        updated_ts: dict[str, float] = {}
+        for item in items:
+            attrs = item.get("attributes", {})
+            ext = (attrs.get("extAddress") or item.get("id") or "").lower()
+            if ext and (ts := _parse_iso(attrs.get("updated"))) is not None:
+                updated_ts[ext] = ts
+        newest = max(updated_ts.values(), default=None)
+
+        for item in items:
             attrs = item.get("attributes", {})
             ext = (attrs.get("extAddress") or item.get("id") or "").lower()
             if not ext:
                 continue
-            section = {
+            ts = updated_ts.get(ext)
+            # ot-br-posix retains vanished devices in /api/devices with a frozen
+            # `updated` timestamp while active mesh members advance together on
+            # every discovery task. Flag entries >10 min behind the latest sweep.
+            stale = bool(newest is not None and ts is not None and (newest - ts) > 600)
+            section: dict[str, Any] = {
                 "role": attrs.get("role"),
                 "mode": attrs.get("mode"),
                 "mlEidIid": attrs.get("mlEidIid"),
                 "omrIpv6Address": attrs.get("omrIpv6Address"),
-                "hostName": attrs.get("hostName") or None,
+                "hostName": attrs.get("hostName") or attrs.get("hostname") or None,
             }
+            if attrs.get("created"):
+                section["created"] = attrs["created"]
+            if attrs.get("updated"):
+                section["updated"] = attrs["updated"]
+            if stale:
+                section["stale"] = True
             if item.get("type") == "threadBorderRouter":
                 section["isBorderRouter"] = True
                 # Keep authoritative /node fields if we already have them.

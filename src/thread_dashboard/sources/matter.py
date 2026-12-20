@@ -8,6 +8,7 @@ serialized under numeric-string keys and octet strings as base64.
 import asyncio
 import base64
 import contextlib
+import ipaddress
 import logging
 import re
 from typing import Any
@@ -263,9 +264,37 @@ class MatterSource:
 
     def _thread_ext_addr(self, attrs: dict[str, Any]) -> str | None:
         for iface in attrs.get("0/51/0") or []:
+            if not isinstance(iface, dict) or iface.get("7") != THREAD_IFACE_TYPE:
+                continue
+            # Prefer the Thread fe80::/64 link-local IID (RFC 4291 modified
+            # EUI-64: byte 0 XOR 0x02) over HardwareAddress (field 4): some
+            # Thread stacks (Telink IEEE802154_b91 on Zemismart MT01) report a
+            # non-mesh address in field 4 while field 6 holds the active mesh
+            # link-local address matching OTBR's extAddress.
+            ll_ext = self._ext_from_link_local(iface.get("6") or [])
+            if ll_ext:
+                return ll_ext
             with contextlib.suppress(KeyError, TypeError, ValueError):
-                if iface.get("7") == THREAD_IFACE_TYPE and iface.get("4"):
+                if iface.get("4"):
                     return b64_to_hex(iface["4"])
+        return None
+
+    @staticmethod
+    def _ext_from_link_local(ipv6_b64_list: list[Any]) -> str | None:
+        for raw_b64 in ipv6_b64_list:
+            with contextlib.suppress(TypeError, ValueError):
+                packed = base64.b64decode(raw_b64)
+                if len(packed) != 16:
+                    continue
+                ip = ipaddress.IPv6Address(packed)
+                if (
+                    ip.is_link_local
+                    and packed[8:16] != b"\x00" * 8
+                    and packed[8:14] != b"\x00\x00\x00\xff\xfe\x00"
+                ):
+                    iid = bytearray(packed[8:16])
+                    iid[0] ^= 0x02
+                    return bytes(iid).hex()
         return None
 
     @staticmethod

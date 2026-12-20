@@ -112,50 +112,62 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
     thread = sections.get("thread", {})
     diag = sections.get("diag", {})
     child = sections.get("child", {})
+    br = sections.get("br", {})
     matter = sections.get("matter", {})
     esphome = sections.get("esphome", {})
     ha = sections.get("ha", {})
     mdns = sections.get("mdns", {})
 
-    role = _role(thread, diag, child, matter)
+    role = _role(thread, diag, child, matter, br)
+    br_model = " ".join(v for v in (br.get("vendor"), br.get("model")) if v) or None
     name = (
         ha.get("name")
         or matter.get("nodeLabel")
         or esphome.get("friendlyName")
         or esphome.get("name")
+        or br.get("name")
         or mdns.get("name")
         or matter.get("productName")
         or thread.get("hostName")
+        or br_model
         or " ".join(v for v in (diag.get("vendorName"), diag.get("vendorModel")) if v)
         or None
     )
 
     rloc16 = diag.get("rloc16") or child.get("rloc16") or matter.get("rloc16")
 
-    # Online: prefer live mesh evidence, fall back to Matter/HA/ESPHome availability.
+    # Online: prefer live mesh evidence, fall back to Matter/HA/ESPHome/BR
+    # availability, then OTBR discovery staleness.
     online: bool | None = None
     if child:
         online = True  # currently listed in a parent's child table
     if diag:
         online = True  # answered a diagnostic query
+    if online is None and br.get("online"):
+        online = True  # actively advertising _meshcop._udp Border Agent
     if online is None and matter.get("available") is not None:
         online = matter["available"]
     if online is None and ha.get("available") is not None:
         online = ha["available"]
     if online is None and esphome.get("online") is not None:
         online = esphome["online"]
+    if online is None and br.get("online") is not None:
+        online = br["online"]
+    if online is None and thread.get("stale"):
+        online = False
 
     return {
         "extAddress": ext_addr,
         "name": name,
         "area": ha.get("area"),
         "role": role,
-        "borderRouter": bool(diag.get("isBorderRouter") or thread.get("isBorderRouter")),
+        "borderRouter": bool(diag.get("isBorderRouter") or thread.get("isBorderRouter") or br),
         "rloc16": rloc16,
         "online": online,
         "thread": thread,
         "diag": diag,
         "child": child,
+        "br": br,
         "matter": matter,
         "esphome": esphome,
         "ha": ha,
@@ -163,10 +175,12 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _role(thread: dict, diag: dict, child: dict, matter: dict) -> str:
+def _role(
+    thread: dict, diag: dict, child: dict, matter: dict, br: dict | None = None
+) -> str:
     if diag.get("isLeader"):
         return "leader"
-    if diag.get("isBorderRouter") or thread.get("isBorderRouter"):
+    if diag.get("isBorderRouter") or thread.get("isBorderRouter") or br:
         return "border-router"
     role = thread.get("role") or ""
     if role == "router" or diag.get("routerId") is not None:
