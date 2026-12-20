@@ -242,7 +242,7 @@ function renderSummary() {
   ];
   document.getElementById("summary").innerHTML = chips.join("");
 
-  const srcNames = { otbr: "OTBR", "otbr-diag": "网络诊断", matter: "Matter", ha: "HA" };
+  const srcNames = { otbr: "OTBR", "otbr-diag": "网络诊断", matter: "Matter", ha: "HA", mdns: "mDNS" };
   document.getElementById("sources").innerHTML = Object.entries(state.sources || {})
     .map(([k, v]) => {
       let label = srcNames[k] || k;
@@ -567,11 +567,13 @@ function hideTip() { tooltip.classList.add("hidden"); }
 
 function nodeTip(n) {
   const rssi = bestRssi(n);
+  const esp = n.esphome || {};
   const parts = [
-    `<b>${esc(shortName(n))}</b> <span class="tt-sub">${ROLE_LABEL[n.role] || n.role}${n.borderRouter ? " · BR" : ""}</span>`,
+    `<b>${esc(shortName(n))}</b> <span class="tt-sub">${ROLE_LABEL[n.role] || n.role}${n.borderRouter ? " · BR" : ""}${Object.keys(esp).length ? " · ESPHome" : ""}</span>`,
     n.rloc16 ? `RLOC16 ${esc(n.rloc16)}` : null,
     rssi != null ? `RSSI ${rssi} dBm` : null,
     n.matter?.batteryPercent != null ? `电池 ${n.matter.batteryPercent}%` : null,
+    esp.board ? `开发板 ${esc(esp.board)}` : null,
     n.online === false ? `<span style="color:var(--status-critical)">离线</span>` : null,
   ];
   return parts.filter(Boolean).join("<br>");
@@ -622,10 +624,15 @@ function fmtDuration(sec) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
 }
 
+function fmtMac(m) {
+  if (!m || m.length !== 12) return m;
+  return m.match(/.{2}/g).join(":");
+}
+
 function renderSidebar(n) {
   const el = document.getElementById("sidebar");
   el.classList.remove("hidden");
-  const diag = n.diag || {}, child = n.child || {}, matter = n.matter || {}, ha = n.ha || {}, thread = n.thread || {};
+  const diag = n.diag || {}, child = n.child || {}, matter = n.matter || {}, esphome = n.esphome || {}, ha = n.ha || {}, thread = n.thread || {};
 
   const online = n.online === false
     ? `<span class="pill offline">离线</span>`
@@ -633,7 +640,7 @@ function renderSidebar(n) {
 
   let html = `
     <h2>${esc(shortName(n))} ${online}</h2>
-    <div class="subtle">${ROLE_LABEL[n.role] || n.role}${n.borderRouter ? " · Border Router" : ""}${diag.stale ? " · 诊断数据过期" : ""}</div>
+    <div class="subtle">${ROLE_LABEL[n.role] || n.role}${n.borderRouter ? " · Border Router" : ""}${Object.keys(esphome).length ? " · ESPHome" : ""}${diag.stale ? " · 诊断数据过期" : ""}</div>
 
     <h3>Thread</h3>
     ${kv([
@@ -642,7 +649,7 @@ function renderSidebar(n) {
       ["Router ID", diag.routerId],
       ["模式", fmtMode(child.rxOnWhenIdle != null ? child : (thread.mode || {}))],
       ["版本", diag.version ?? child.version],
-      ["mDNS 名称", esc((n.mdns || {}).name)],
+      ["mDNS 名称", esc((n.mdns || {}).name || esphome.server)],
       ["OMR 地址", esc(thread.omrIpv6Address)],
       ["IPv6", (diag.ipv6Addresses || []).map(esc).join("<br>")],
     ])}`;
@@ -722,11 +729,24 @@ function renderSidebar(n) {
     }
   }
 
+  if (Object.keys(esphome).length) {
+    html += `<h3>ESPHome</h3>${kv([
+      ["节点名", esc(esphome.name)],
+      ["友好名称", esc(esphome.friendlyName)],
+      ["开发板", [esphome.board, esphome.platform].filter(Boolean).map(esc).join(" · ")],
+      ["版本", esc(esphome.version)],
+      ["项目", [esphome.projectName, esphome.projectVersion].filter(Boolean).map(esc).join(" ")],
+      ["MAC", esc(fmtMac(esphome.mac))],
+      ["主机", esc(esphome.server)],
+    ])}`;
+  }
+
   if (Object.keys(ha).length) {
     html += `<h3>Home Assistant</h3>${kv([
       ["名称", esc(ha.name)],
       ["区域", esc(ha.area)],
       ["厂商/型号", [ha.manufacturer, ha.model].filter(Boolean).map(esc).join(" / ")],
+      ["固件", esc(ha.swVersion)],
       ["可用", ha.available != null ? (ha.available ? "是" : "否") : null],
     ])}`;
     const ents = ha.entities || [];
@@ -778,7 +798,7 @@ function renderTable() {
     .map((n) => {
       const rssi = bestRssi(n);
       const err = frameErr(n);
-      const srcs = ["thread", "diag", "child", "matter", "ha"]
+      const srcs = ["thread", "diag", "child", "matter", "esphome", "ha", "mdns"]
         .filter((s) => n[s] && Object.keys(n[s]).length).join(", ");
       return `<tr data-ext="${n.extAddress}">
         <td>${esc(shortName(n))}</td>

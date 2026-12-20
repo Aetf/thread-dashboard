@@ -10,7 +10,10 @@ Thread 网络实时监控面板。聚合三路信息源,经 WebSocket 推送动�
   认证走 HA 原生 OAuth2 流程,首次在页面上点登录授权,refresh token 存 `/data`
 
 节点主键为 Thread ext-addr;Matter 节点经 GeneralDiagnostics 网络接口的
-hardwareAddress 关联,HA 设备经 `matter/node_diagnostics` 的 mac_address 关联。
+hardwareAddress 关联,HA Matter 设备经 `matter/node_diagnostics` 的 mac_address
+关联;HomeKit 与 ESPHome OpenThread 节点经 OTBR SRP 代理广播的 mDNS(`_hap._udp` /
+`_esphomelib._tcp`)OMR IPv6 地址关联到 Thread 节点,再分别通过配对 ID / 硬件 MAC
+匹配 Home Assistant 设备与实体。
 
 ## 运行
 

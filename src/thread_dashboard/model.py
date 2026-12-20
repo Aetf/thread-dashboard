@@ -113,6 +113,7 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
     diag = sections.get("diag", {})
     child = sections.get("child", {})
     matter = sections.get("matter", {})
+    esphome = sections.get("esphome", {})
     ha = sections.get("ha", {})
     mdns = sections.get("mdns", {})
 
@@ -120,6 +121,8 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
     name = (
         ha.get("name")
         or matter.get("nodeLabel")
+        or esphome.get("friendlyName")
+        or esphome.get("name")
         or mdns.get("name")
         or matter.get("productName")
         or thread.get("hostName")
@@ -129,7 +132,7 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
 
     rloc16 = diag.get("rloc16") or child.get("rloc16") or matter.get("rloc16")
 
-    # Online: prefer live mesh evidence, fall back to Matter/HA availability.
+    # Online: prefer live mesh evidence, fall back to Matter/HA/ESPHome availability.
     online: bool | None = None
     if child:
         online = True  # currently listed in a parent's child table
@@ -139,6 +142,8 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
         online = matter["available"]
     if online is None and ha.get("available") is not None:
         online = ha["available"]
+    if online is None and esphome.get("online") is not None:
+        online = esphome["online"]
 
     return {
         "extAddress": ext_addr,
@@ -152,6 +157,7 @@ def merge_node(ext_addr: str, sections: dict[str, Any]) -> dict[str, Any]:
         "diag": diag,
         "child": child,
         "matter": matter,
+        "esphome": esphome,
         "ha": ha,
         "mdns": mdns,
     }

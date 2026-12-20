@@ -15,12 +15,17 @@ import aiohttp
 
 from ..config import Config
 from ..model import StateStore
+from .mdns import canon_ipv6
 
 log = logging.getLogger(__name__)
 
 
 def _norm(name: str) -> str:
     return "".join(c for c in name.lower() if c.isalnum())
+
+
+def _norm_hex(val: str) -> str:
+    return "".join(c for c in val.lower() if c in "0123456789abcdef")
 
 
 class HaAuth:
@@ -152,6 +157,11 @@ class HaSource:
         # (joined identifier string, device id) — matched against the mDNS TXT
         # pairing id, which survives renames.
         self._homekit_ids: list[tuple[str, str]] = []
+        # ESPHome device indexes (linked via _esphomelib._tcp mDNS MAC/name or
+        # openthread_info entity states).
+        self._esphome_by_mac: dict[str, str] = {}
+        self._esphome_by_name: dict[str, str] = {}
+        self._esphome_devices: set[str] = set()
 
     async def run(self) -> None:
         auth_detail = "authorize via the dashboard page"
@@ -233,15 +243,35 @@ class HaSource:
         areas = await self._cmd("config/area_registry/list")
         area_names = {a["area_id"]: a["name"] for a in areas}
 
+        esphome_entry_ids: set[str] = set()
+        try:
+            entries = await self._cmd("config_entries/get", domain="esphome")
+            esphome_entry_ids = {
+                e["entry_id"] for e in (entries or []) if e.get("entry_id")
+            }
+        except Exception as e:
+            log.debug("config_entries/get(esphome) unavailable: %s", e)
+
         entities_by_device: dict[str, list[dict]] = {}
+        esphome_uids_by_device: dict[str, list[str]] = {}
         for e in entities:
-            if e.get("device_id") and not e.get("disabled_by"):
-                entities_by_device.setdefault(e["device_id"], []).append(e)
+            did = e.get("device_id")
+            if not did:
+                continue
+            if e.get("platform") == "esphome":
+                esphome_uids_by_device.setdefault(did, []).append(
+                    str(e.get("unique_id") or "")
+                )
+            if not e.get("disabled_by"):
+                entities_by_device.setdefault(did, []).append(e)
 
         self._device_by_ext.clear()
         self._device_meta.clear()
         self._homekit_by_name.clear()
         self._homekit_ids.clear()
+        self._esphome_by_mac.clear()
+        self._esphome_by_name.clear()
+        self._esphome_devices.clear()
         for dev in devices:
             domains = {str(i[0]) for i in dev.get("identifiers", []) if i}
             meta = {
@@ -250,6 +280,7 @@ class HaSource:
                 "area": area_names.get(dev.get("area_id")),
                 "manufacturer": dev.get("manufacturer"),
                 "model": dev.get("model"),
+                "swVersion": dev.get("sw_version"),
                 "via": dev.get("via_device_id"),
                 "entities": [e["entity_id"] for e in entities_by_device.get(dev["id"], [])],
             }
@@ -269,6 +300,37 @@ class HaSource:
                     self._homekit_by_name[_norm(dev["name"])] = dev["id"]
                 idstr = " ".join(str(i[1]) for i in dev.get("identifiers", []) if len(i) > 1).lower()
                 self._homekit_ids.append((idstr, dev["id"]))
+
+            # ESPHome devices carry empty `identifiers` in HA's device registry
+            # and identify via `connections: [["mac", "..."]]` + `esphome`
+            # config entries / entity platform.
+            dev_entries = set(dev.get("config_entries") or ())
+            for key in ("primary_config_entry", "config_entry_id"):
+                if dev.get(key):
+                    dev_entries.add(dev[key])
+            is_esphome = (
+                "esphome" in domains
+                or dev["id"] in esphome_uids_by_device
+                or bool(esphome_entry_ids & dev_entries)
+            )
+            if is_esphome:
+                self._esphome_devices.add(dev["id"])
+                macs: set[str] = set()
+                for conn in dev.get("connections", []) or []:
+                    if len(conn) >= 2 and str(conn[0]).lower() == "mac":
+                        h = _norm_hex(str(conn[1]))
+                        if len(h) == 12:
+                            macs.add(h)
+                for uid in esphome_uids_by_device.get(dev["id"], []):
+                    prefix = _norm_hex(uid.split("/", 1)[0])
+                    if len(prefix) == 12:
+                        macs.add(prefix)
+                for mac in macs:
+                    self._esphome_by_mac[mac] = dev["id"]
+                if dev.get("name"):
+                    self._esphome_by_name[_norm(dev["name"])] = dev["id"]
+                if meta["name"]:
+                    self._esphome_by_name[_norm(meta["name"])] = dev["id"]
 
         try:
             datasets = await self._cmd("thread/list_datasets")
@@ -302,10 +364,71 @@ class HaSource:
             if device_id:
                 self._device_by_ext[ext] = device_id
 
+    def _link_esphome_nodes(self, by_entity: dict[str, dict]) -> None:
+        linked_ids = set(self._device_by_ext.values())
+        state_ext_to_dev: dict[str, str] = {}
+        state_ipv6_to_dev: dict[str, str] = {}
+        for did in self._esphome_devices:
+            if did in linked_ids:
+                continue
+            for eid in (self._device_meta.get(did) or {}).get("entities", []):
+                st = by_entity.get(eid)
+                if not st or st.get("state") in (None, "unknown", "unavailable", ""):
+                    continue
+                val = str(st["state"]).strip()
+                if c_v6 := canon_ipv6(val):
+                    state_ipv6_to_dev[c_v6] = did
+                elif ":" in val or any(
+                    k in eid.lower()
+                    for k in ("ext_addr", "extaddr", "extended_address", "openthread")
+                ):
+                    h = _norm_hex(val)
+                    if len(h) == 16:
+                        state_ext_to_dev[h] = did
+
+        for ext, node in self.store.nodes.items():
+            if ext in self._device_by_ext:
+                continue
+            esp = node.get("esphome") or {}
+            thread = node.get("thread") or {}
+            device_id = None
+
+            mac = esp.get("mac")
+            if mac:
+                device_id = self._esphome_by_mac.get(mac)
+            if device_id is None and ext in state_ext_to_dev:
+                device_id = state_ext_to_dev[ext]
+            if device_id is None and state_ipv6_to_dev:
+                addrs: set[str] = set()
+                if omr := thread.get("omrIpv6Address"):
+                    if c := canon_ipv6(omr):
+                        addrs.add(c)
+                for a in (node.get("diag") or {}).get("ipv6Addresses") or []:
+                    if c := canon_ipv6(a):
+                        addrs.add(c)
+                device_id = next(
+                    (state_ipv6_to_dev[a] for a in addrs if a in state_ipv6_to_dev),
+                    None,
+                )
+            if device_id is None:
+                for cand in (esp.get("name"), esp.get("friendlyName"), thread.get("hostName")):
+                    if not cand:
+                        continue
+                    stem = str(cand).split(".", 1)[0]
+                    device_id = (
+                        self._esphome_by_name.get(_norm(stem))
+                        or self._esphome_by_name.get(_norm(str(cand)))
+                    )
+                    if device_id:
+                        break
+            if device_id:
+                self._device_by_ext[ext] = device_id
+
     async def _refresh_states(self) -> None:
         self._link_homekit_nodes()
         states = await self._cmd("get_states")
         by_entity = {s["entity_id"]: s for s in states}
+        self._link_esphome_nodes(by_entity)
 
         for ext, device_id in self._device_by_ext.items():
             meta = self._device_meta.get(device_id, {})
@@ -324,7 +447,7 @@ class HaSource:
                     "unit": st.get("attributes", {}).get("unit_of_measurement"),
                 })
             self.store.set_node_section(ext, "ha", {
-                **{k: meta.get(k) for k in ("name", "area", "manufacturer", "model")},
+                **{k: meta.get(k) for k in ("name", "area", "manufacturer", "model", "swVersion")},
                 "available": available,
                 "entities": ent_states[:30],
             })
