@@ -29,11 +29,27 @@ class HaAuth:
         self.token_file = cfg.data_dir / "ha_token.json"
         self._tokens: dict[str, Any] = {}
         self._expires_at = 0.0
+        self.authorized_event = asyncio.Event()
         if self.token_file.exists():
             try:
-                self._tokens = json.loads(self.token_file.read_text())
+                tokens = json.loads(self.token_file.read_text())
+                if not isinstance(tokens, dict):
+                    raise ValueError("token file root must be a JSON object")
             except ValueError:
                 log.warning("corrupt token file ignored")
+            else:
+                stored_cid = tokens.get("client_id")
+                if stored_cid and stored_cid != self.client_id:
+                    log.warning(
+                        "stored HA token client_id %s != %s; discarding stale token",
+                        stored_cid,
+                        self.client_id,
+                    )
+                    self.token_file.unlink(missing_ok=True)
+                else:
+                    self._tokens = tokens
+                    if self.authorized:
+                        self.authorized_event.set()
 
     @property
     def client_id(self) -> str:
@@ -47,6 +63,15 @@ class HaAuth:
     @property
     def authorized(self) -> bool:
         return bool(self._tokens.get("refresh_token"))
+
+    def clear(self) -> None:
+        self._tokens = {}
+        self._expires_at = 0.0
+        self.authorized_event.clear()
+        self.token_file.unlink(missing_ok=True)
+
+    def invalidate_access_token(self) -> None:
+        self._expires_at = 0.0
 
     def authorize_url(self, state: str) -> str:
         from urllib.parse import urlencode
@@ -77,15 +102,34 @@ class HaAuth:
         return self._tokens["access_token"]
 
     async def _token_request(self, form: dict[str, str]) -> None:
-        async with aiohttp.ClientSession() as session:
+        timeout = aiohttp.ClientTimeout(total=15)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(f"{self.cfg.ha_url}/auth/token", data=form) as resp:
-                body = await resp.json(content_type=None)
+                raw = await resp.text()
+                try:
+                    body = json.loads(raw)
+                except ValueError:
+                    body = raw
                 if resp.status != 200:
+                    if form.get("grant_type") == "refresh_token" and resp.status in (400, 401):
+                        log.warning(
+                            "HA rejected refresh token (%s %s); clearing stored credentials",
+                            resp.status,
+                            body,
+                        )
+                        self.clear()
                     raise RuntimeError(f"HA token request failed: {resp.status} {body}")
+                if not isinstance(body, dict) or "access_token" not in body:
+                    raise RuntimeError(f"HA token response malformed: {body}")
         # Refresh responses omit the refresh token; keep the stored one.
-        merged = {**self._tokens, **body}
+        base = {} if form.get("grant_type") == "authorization_code" else self._tokens
+        merged = {**base, **body, "client_id": self.client_id}
         self._tokens = merged
         self._expires_at = time.time() + body.get("expires_in", 1800)
+        if self.authorized:
+            self.authorized_event.set()
+        else:
+            self.authorized_event.clear()
         self.cfg.data_dir.mkdir(parents=True, exist_ok=True)
         self.token_file.write_text(json.dumps(merged))
         self.token_file.chmod(0o600)
@@ -110,15 +154,21 @@ class HaSource:
         self._homekit_ids: list[tuple[str, str]] = []
 
     async def run(self) -> None:
+        auth_detail = "authorize via the dashboard page"
         while True:
             if not self.auth.authorized:
-                self.store.source_status("ha", False, "authorize via the dashboard page")
-                await asyncio.sleep(15)
+                self.store.source_status("ha", False, auth_detail)
+                await self.auth.authorized_event.wait()
+                auth_detail = "authorize via the dashboard page"
                 continue
             try:
                 await self._connect_and_poll()
             except Exception as e:
                 log.warning("ha ws disconnected: %s", e)
+                if not self.auth.authorized:
+                    auth_detail = f"authorize via the dashboard page ({e})"
+                    self.store.source_status("ha", False, auth_detail)
+                    continue
                 self.store.source_status("ha", False, str(e))
             await asyncio.sleep(10)
 
@@ -132,6 +182,7 @@ class HaSource:
                 await ws.send_json({"type": "auth", "access_token": token})
                 reply = await ws.receive_json()
                 if reply.get("type") != "auth_ok":
+                    self.auth.invalidate_access_token()
                     raise RuntimeError(f"HA auth failed: {reply}")
                 self.store.source_status("ha", True)
 
